@@ -502,22 +502,28 @@ dialog[open] { animation-duration:var(--motion-standard); }
 @media(max-width:650px) { .request-form .consent-row { font-size:13px; }.consent-row input[type=checkbox] { width:20px; height:20px; min-width:20px; } }
 
 
-/* GROWZA social accounts, supplied by the owner. */
-.contact-socials{margin-top:36px;padding-top:25px;border-top:1px solid #ffffff26}
-.contact-socials h3{font-size:18px;font-weight:500;color:#e9eddc;margin:0 0 16px}
-.social-cards{display:grid;gap:10px}
-.social-card{display:flex;align-items:center;gap:15px;padding:15px 17px;min-height:74px;border:1px solid #ffffff26;background:#ffffff05;border-radius:8px;color:#f6f2e7;transition:background .2s,border-color .2s}
-.social-card:hover{background:#ffffff0d;border-color:var(--gold,#d7bc80)}
-.social-card>svg{width:25px;height:25px;flex:none;color:#d7bc80}
-.social-account{display:grid;gap:3px;min-width:0;flex:1;text-align:right}
-.social-account strong{font-size:16px;font-weight:500}
-.social-account>span{font-size:14px;color:#bdcebe;overflow-wrap:anywhere}
-.social-arrow{color:#d7bc80;font-size:22px}
-.footer-socials{display:flex;align-items:center;flex-wrap:wrap;gap:12px 26px;padding:0 0 28px}
-.footer-socials>span{color:#59745c;font-size:14px;margin-inline-end:5px}
-.footer-socials a{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--forest,#062d24);font-size:15px}
-.footer-socials a>svg{width:19px;height:19px}
-.footer-socials a>span:last-child{color:#5d775c;font-size:15px}
-.footer-socials a:hover{color:#8b6a33}
-.social-card:focus-visible,.footer-socials a:focus-visible{outline:2px solid #b69a60;outline-offset:5px}
-@media(max-width:650px){.contact-socials{margin-top:28px}.social-card{padding:13px 15px}.footer-socials{gap:8px 20px;padding-bottom:24px}.footer-socials>span{flex-basis:100%;margin:0}}
+/* High-contrast social links on the green contact and footer surfaces. */
+.contact-socials{margin-top:36px;padding-top:25px;border-top:1px solid #ffffff38}
+.contact-socials h3{font-size:20px;font-weight:700;color:#f5f7f1;margin:0 0 16px}
+.social-cards{display:grid;gap:12px}
+.social-card,.footer-socials a{--social-accent:#eaf4ee}
+:is(.social-card,.footer-socials a)[href*="wa.me"]{--social-accent:#6ee7a0}
+:is(.social-card,.footer-socials a)[href*="tiktok.com"]{--social-accent:#72edf2}
+:is(.social-card,.footer-socials a)[href*="instagram.com"]{--social-accent:#ffadc9}
+:is(.social-card,.footer-socials a)[href*="snapchat.com"]{--social-accent:#fff075}
+.social-card{display:flex;align-items:center;gap:15px;padding:15px 17px;min-height:82px;border:1px solid #ffffff38;border-inline-start:3px solid var(--social-accent);background:#12382f;border-radius:12px;color:#f5f7f1;transition:background .2s,border-color .2s,transform .2s}
+.social-card:hover{background:#1a493c;border-color:var(--social-accent);transform:translateY(-2px)}
+.social-card>svg{box-sizing:border-box;width:44px;height:44px;padding:10px;border-radius:12px;background:#06291f;flex:none;color:var(--social-accent)}
+.social-account{display:grid;gap:4px;min-width:0;flex:1;text-align:right}
+.social-account strong{font-size:18px;font-weight:700;color:#fff}
+.social-account>span{font-size:15px;color:#d9e9df;overflow-wrap:anywhere}
+.social-arrow{color:var(--social-accent);font-size:24px}
+.footer-socials{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:0 0 30px}
+.footer-socials>span{color:#e2eade;font-size:17px;font-weight:700;margin-inline-end:8px}
+.footer-socials a{display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:8px 14px;border:1px solid #ffffff38;border-radius:12px;background:#12382f;color:#fff;font-size:16px;font-weight:700;transition:background .2s,border-color .2s,transform .2s}
+.footer-socials a>svg{box-sizing:border-box;width:32px;height:32px;padding:6px;border-radius:9px;background:#06291f;color:var(--social-accent);flex:none}
+.footer-socials a>span:last-child{color:var(--social-accent);font-size:19px}
+.footer-socials a:hover{background:#1a493c;border-color:var(--social-accent);color:#fff;transform:translateY(-2px)}
+.social-card:focus-visible,.footer-socials a:focus-visible{outline:3px solid #f0d49a;outline-offset:4px}
+@media(max-width:650px){.contact-socials{margin-top:28px}.social-card{padding:13px 15px}.footer-socials{gap:10px;padding-bottom:24px}.footer-socials>span{flex-basis:100%;margin:0}.footer-socials a{flex:1 1 140px;justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){.social-card,.footer-socials a{transition:none}.social-card:hover,.footer-socials a:hover{transform:none}}
