@@ -236,6 +236,29 @@
     showWork(button);
   }));
   renderPricing('social');
+  // Server-only bridge credentials never reach the browser. Incoming labels are escaped
+  // before entering existing template-based cards and comparison/dialog views.
+  const safePlanText=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  void fetch('/api/v1/site/catalog',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(9000)}).then(async response=>{if(!response.ok)return;const result=await response.json();if(!Array.isArray(result.data?.plans))return;
+    const plans=result.data.plans;if(plans.length>30)return;
+    for(const plan of plans){if(!Object.hasOwn(packages,plan.category)||![0,1,2].includes(plan.slot)||!Number.isSafeInteger(plan.price_minor)||plan.price_minor<0||plan.price_minor>100000000||typeof plan.name!=='string'||typeof plan.description!=='string'||!Array.isArray(plan.features)||!plan.features.every(f=>typeof f==='string'))return;}
+    for(const plan of plans){const data=packages[plan.category],i=plan.slot;data.names[i]=safePlanText(plan.name);data.prices[i]=plan.price_minor/100;data.descriptions[i]=safePlanText(plan.description);data.features[i]=plan.features.map(safePlanText);planHighlights[plan.category][i]=data.features[i][0]||'';}
+    for(const category of new Set(plans.map(p=>p.category))){const data=packages[category];comparisonRows[category]=Array.from({length:Math.max(...data.features.map(v=>v.length))},(_,i)=>['الميزة '+(i+1),...data.features.map(features=>features[i]||'—')]);}
+    renderPricing(selectedCategory);if(plans.length)installAnalyticsChoice();
+  }).catch(()=>{/* Existing displayed prices remain indicative, subject to a confirmed quote. */});
+  // Call only after the site's consent UI records analytics consent. No fingerprint,
+  // email, query string, cookie or persistent visitor ID is sent.
+  function installAnalyticsChoice(){
+    const key='growza-analytics-consent';let recorded=false;
+    const record=()=>{if(recorded)return;recorded=true;void window.GrowzaAnalytics.recordPageView({consent:true}).catch(()=>{});};
+    let accepted=false;try{accepted=localStorage.getItem(key)==='yes';}catch{}if(accepted)record();
+    const footer=document.querySelector('footer .container');if(!footer)return;
+    const settings=document.createElement('details');settings.className='analytics-choice';const summary=document.createElement('summary');summary.textContent='تفضيلات قياس الزيارات';settings.append(summary);
+    const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=accepted;label.append(input,document.createTextNode('أوافق على تسجيل مشاهدة الصفحة لتحسين الموقع، دون إرسال بريدي أو رقم هاتفي أو معرّف زائر دائم.'));settings.append(label);
+    const save=document.createElement('button');save.type='button';save.className='button button-outline small';save.textContent='حفظ التفضيل';const status=document.createElement('p');status.setAttribute('role','status');save.addEventListener('click',()=>{try{localStorage.setItem(key,input.checked?'yes':'no');}catch{}if(input.checked)record();status.textContent=input.checked?'تم السماح بقياس الزيارات.':'تم إيقاف القياس للزيارات القادمة.';});settings.append(save,status);footer.append(settings);
+  }
+  window.GrowzaAnalytics={recordPageView:async({consent=false}={})=>{if(consent!==true)return false;const response=await fetch('/api/v1/site/view',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consent:true,event_id:crypto.randomUUID(),path:location.pathname}),credentials:'omit'});return response.ok;}};
+
 
   const menuToggle = document.getElementById('menu-toggle');
   const mobileNav = document.getElementById('mobile-nav');

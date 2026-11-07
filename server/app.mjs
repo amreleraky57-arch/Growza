@@ -1,3 +1,4 @@
+import {createMatjariBridge} from './matjari.mjs';
 import {paylinkConfig,PaymentError} from './paylink.mjs';
 import {createPayments} from './payments.mjs';
 import http from 'node:http';
@@ -17,7 +18,7 @@ const staticFiles = new Set(['/index.html', '/style.css', '/app.js', '/admin.htm
 const now = () => new Date().toISOString();
 const hash = value => createHash('sha256').update(value).digest();
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(status, code, message, fields) { super(message); Object.assign(this, { status, code, fields }); }
 }
 const invalid = fields => { throw new ApiError(422, 'validation_error', 'يرجى التحقق من البيانات المدخلة.', fields); };
@@ -51,7 +52,7 @@ function phone(value) {
   }
   return result;
 }
-function leadInput(body) {
+export function leadInput(body) {
   objectPayload(body, ['name', 'email', 'phone', 'business', 'service', 'message', 'consent', 'request_id', 'website'], ['name', 'email', 'service', 'message', 'consent', 'request_id']);
   if (body.consent !== true) invalid({ consent: 'الموافقة على حفظ الطلب مطلوبة.' });
   if (typeof body.request_id !== 'string' || !uuidPattern.test(body.request_id)) invalid({ request_id: 'معرّف الطلب غير صالح.' });
@@ -127,7 +128,7 @@ function loadToken(dataDir, supplied) {
   if (typeof token !== 'string' || token.length < 32 || token.length > 512 || /\s/.test(token)) throw new Error('Admin token must contain 32 to 512 non-whitespace characters.');
   return token;
 }
-function bodyJson(req, maxBytes) {
+export function bodyJson(req, maxBytes) {
   if ((req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') throw new ApiError(415, 'unsupported_media_type', 'أرسل البيانات بصيغة application/json.');
   if (Number(req.headers['content-length']) > maxBytes) throw new ApiError(413, 'body_too_large', 'حجم البيانات أكبر من المسموح.');
   if(req.body!==undefined){
@@ -173,6 +174,7 @@ export function createApp(options = {}) {
   async function event(type, entity) {
     (await db.prepare('INSERT INTO erp_events(id,type,entity_id,created_at,payload) VALUES(?,?,?,?,?)').run(randomUUID(), type, entity.id, now(), JSON.stringify(entity)));
   }
+  const matjari=options.matjariBridge||createMatjariBridge(options.env||process.env);
   const payments=createPayments({db,transaction,event,config:options.paymentConfig||paylinkConfig(options.env||process.env),...(options.paymentProvider?{provider:options.paymentProvider}:{})});
   const leadFields = 'id,reference,name,email,phone,business,service,message,status,internal_notes,client_id,consent_at,created_at,updated_at';
   const getLead = async id => (await db.prepare(`SELECT ${leadFields} FROM leads WHERE id=?`).get(id));
@@ -232,6 +234,8 @@ export function createApp(options = {}) {
     const path = url.pathname;
     const method = req.method;
     if (path === `${API}/health` && method === 'GET') {if(options.db)await db.query('SELECT 1');return send(res,200,{data:{status:'ok',api_version:'v1'}});}
+    if(path===`${API}/site/catalog`&&method==='GET'){try{return send(res,200,{data:matjari.enabled?await matjari.catalog():{plans:[],mode:'static'}});}catch{return send(res,503,{error:{code:'catalog_unavailable',message:'تعذر تحديث الباقات؛ اطلب تأكيد السعر من الفريق.'}});}}
+    if(path===`${API}/site/view`&&method==='POST'){originCheck(req);await rateCheck('site-view:'+(options.clientIp?options.clientIp(req):req.socket.remoteAddress),60);const body=await bodyJson(req,bodyMax);objectPayload(body,['event_id','path','consent']);if(body.consent!==true||typeof body.event_id!=='string'||!uuidPattern.test(body.event_id)||typeof body.path!=='string'||!/^\/[a-zA-Z0-9/_-]{0,199}$/.test(body.path))invalid({consent:'تأكد من الموافقة والمسار.'});if(!matjari.enabled)return send(res,503,{error:{code:'analytics_unconfigured',message:'إحصائيات الموقع غير مربوطة.'}});try{return send(res,200,{data:await matjari.visit(body)});}catch{return send(res,503,{error:{code:'analytics_unavailable',message:'لم يتأكد تسجيل المشاهدة.'}});}}
     if(path===`${API}/paylink/webhook`&&method==='POST'){
       if(req.headers.origin)throw new ApiError(403,'server_to_server_only','هذا المسار لخادم Paylink.');
       await rateCheck('webhook:'+(options.clientIp?options.clientIp(req):req.socket.remoteAddress),120);
@@ -257,10 +261,17 @@ export function createApp(options = {}) {
         (await db.prepare(`INSERT INTO leads(id,reference,request_id,request_hash,name,email,phone,business,service,message,consent_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, reference, input.request_id, fingerprint, input.name, input.email, input.phone, input.business, input.service, input.message, timestamp, timestamp, timestamp));
         const row = await getLead(id); await event('lead.created', row); return {row,replay:false};
       });
+      if(matjari.enabled){try{const delivered=await matjari.lead(entity.row);await db.prepare("UPDATE erp_events SET status='acknowledged',external_id=?,acknowledged_at=? WHERE entity_id=? AND type='lead.created'").run(delivered.id,now(),entity.row.id);}catch{console.error('Matjari lead delivery pending; retry with the same submission ID.');}}
       return send(res, entity.replay ? 200 : 201, { data: publicLead(entity.row) });
     }
     await admin(req);
     if (['POST', 'PATCH', 'DELETE', 'PUT'].includes(method)) originCheck(req);
+    if(path===`${API}/integrations/matjari/retry`&&method==='POST'){
+      if(!matjari.enabled)throw new ApiError(503,'integration_unconfigured','ربط متجري غير مفعّل.');
+      const rows=await db.prepare("SELECT * FROM erp_events WHERE type='lead.created' AND status='pending' ORDER BY created_at,id LIMIT 3").all();let delivered=0;
+      for(const row of rows){try{const lead=await getLead(row.entity_id);const result=await matjari.lead(lead);await db.prepare("UPDATE erp_events SET status='acknowledged',external_id=?,acknowledged_at=? WHERE id=?").run(result.id,now(),row.id);delivered++;}catch{break;}}
+      return send(res,200,{data:{attempted:rows.length,delivered}});
+    }
     if(path===`${API}/payments/config`&&method==='GET')return send(res,200,{data:await payments.config()});
     if(path===`${API}/payments`&&method==='GET')return send(res,200,{data:await payments.list(url.searchParams.get('lead_id'))});
     if(path===`${API}/payments`&&method==='POST')return send(res,201,{data:await payments.create(await bodyJson(req,bodyMax))});

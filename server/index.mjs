@@ -1,3 +1,7 @@
+import {existsSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+const localEnvironment=fileURLToPath(new URL('../.env',import.meta.url));
+if(existsSync(localEnvironment))process.loadEnvFile(localEnvironment);
 import { createApp } from './app.mjs';
 
 const host = process.env.HOST || '127.0.0.1';
