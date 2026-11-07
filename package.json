@@ -1,20 +1,11 @@
 {
   "name": "growza-local",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": "24.x"
-  },
+  "engines": { "node": ">=24.0.0" },
   "scripts": {
     "start": "node server/index.mjs",
-    "test": "node --test test/*.test.mjs",
-    "build": "node scripts/build-vercel.mjs"
-  },
-  "dependencies": {
-    "pg": "8.23.1"
-  },
-  "devDependencies": {
-    "@electric-sql/pglite": "0.5.15"
+    "test": "node --test test/*.test.mjs"
   }
 }

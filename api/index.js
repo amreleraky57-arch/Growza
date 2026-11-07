@@ -19,7 +19,7 @@ export function makeHandler(env=process.env,{database}={}){
    if(!app){
     const db=database||openPostgres({connectionString:env.DATABASE_URL,ca:env.GROWZA_DATABASE_CA});
     const hosts=(env.GROWZA_ALLOWED_HOSTS||'').split(',').map(h=>h.trim().toLowerCase()).filter(Boolean);
-    app=createApp({db,serverless:true,adminToken:env.GROWZA_ADMIN_TOKEN,allowedHosts:hosts,
+    app=createApp({db,env,serverless:true,adminToken:env.GROWZA_ADMIN_TOKEN,allowedHosts:hosts,
      clientIp:r=>String(r.headers['x-vercel-forwarded-for']||r.socket?.remoteAddress||'unknown').split(',')[0].trim(),
      rateCheck:(...args)=>db.rateCheck(...args)});
    }

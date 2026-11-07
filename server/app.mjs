@@ -1,3 +1,5 @@
+import {paylinkConfig,PaymentError} from './paylink.mjs';
+import {createPayments} from './payments.mjs';
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto';
@@ -11,7 +13,7 @@ const statuses = ['new', 'contacted', 'qualified', 'won', 'lost'];
 const services = ['إدارة التواصل الاجتماعي', 'الإعلانات والأداء', 'الهوية البصرية', 'تصميم وتطوير المواقع', 'الاستشارات', 'مشروع متكامل'];
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const mimeTypes = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
-const staticFiles = new Set(['/index.html', '/style.css', '/app.js', '/admin.html', '/admin.js', '/admin.css']);
+const staticFiles = new Set(['/index.html', '/style.css', '/app.js', '/admin.html', '/admin.js', '/admin.css','/payment-result.html','/payment-result.js']);
 const now = () => new Date().toISOString();
 const hash = value => createHash('sha256').update(value).digest();
 
@@ -171,6 +173,7 @@ export function createApp(options = {}) {
   async function event(type, entity) {
     (await db.prepare('INSERT INTO erp_events(id,type,entity_id,created_at,payload) VALUES(?,?,?,?,?)').run(randomUUID(), type, entity.id, now(), JSON.stringify(entity)));
   }
+  const payments=createPayments({db,transaction,event,config:options.paymentConfig||paylinkConfig(options.env||process.env),...(options.paymentProvider?{provider:options.paymentProvider}:{})});
   const leadFields = 'id,reference,name,email,phone,business,service,message,status,internal_notes,client_id,consent_at,created_at,updated_at';
   const getLead = async id => (await db.prepare(`SELECT ${leadFields} FROM leads WHERE id=?`).get(id));
   const getClient = async id => (await db.prepare('SELECT * FROM clients WHERE id=?').get(id));
@@ -229,6 +232,16 @@ export function createApp(options = {}) {
     const path = url.pathname;
     const method = req.method;
     if (path === `${API}/health` && method === 'GET') {if(options.db)await db.query('SELECT 1');return send(res,200,{data:{status:'ok',api_version:'v1'}});}
+    if(path===`${API}/paylink/webhook`&&method==='POST'){
+      if(req.headers.origin)throw new ApiError(403,'server_to_server_only','هذا المسار لخادم Paylink.');
+      await rateCheck('webhook:'+(options.clientIp?options.clientIp(req):req.socket.remoteAddress),120);
+      return send(res,200,{data:await payments.webhook(req.headers,await bodyJson(req,bodyMax))});
+    }
+    const publicPayment=path.match(/^\/api\/v1\/payments\/([a-f0-9-]+)\/status$/i);
+    if(publicPayment&&method==='GET'){
+      await rateCheck('payment-status:'+(options.clientIp?options.clientIp(req):req.socket.remoteAddress),60);
+      return send(res,200,{data:await payments.publicStatus(publicPayment[1])});
+    }
     if (path === `${API}/leads` && method === 'POST') {
       originCheck(req); await rateCheck(`leads:${(options.clientIp ? options.clientIp(req) : req.socket.remoteAddress || 'unknown')}`, publicMax);
       const input = leadInput(await bodyJson(req, bodyMax));
@@ -248,6 +261,11 @@ export function createApp(options = {}) {
     }
     await admin(req);
     if (['POST', 'PATCH', 'DELETE', 'PUT'].includes(method)) originCheck(req);
+    if(path===`${API}/payments/config`&&method==='GET')return send(res,200,{data:await payments.config()});
+    if(path===`${API}/payments`&&method==='GET')return send(res,200,{data:await payments.list(url.searchParams.get('lead_id'))});
+    if(path===`${API}/payments`&&method==='POST')return send(res,201,{data:await payments.create(await bodyJson(req,bodyMax))});
+    const paymentCheck=path.match(/^\/api\/v1\/payments\/([a-f0-9-]+)\/reconcile$/i);
+    if(paymentCheck&&method==='POST'){const body=await bodyJson(req,bodyMax);objectPayload(body,['transaction_no']);if(body.transaction_no!==undefined&&(typeof body.transaction_no!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(body.transaction_no)))invalid({transaction_no:'رقم معاملة غير صالح.'});return send(res,200,{data:await payments.check(paymentCheck[1],body.transaction_no)});}
     if (path === `${API}/leads` && method === 'GET') {
       const { limit, offset } = pagination(url.searchParams);
       const status = url.searchParams.get('status');
@@ -376,7 +394,7 @@ export function createApp(options = {}) {
       res.end(req.method === 'HEAD' ? undefined : bytes);
     } catch (error) {
       if (res.headersSent || res.destroyed) return;
-      if (error instanceof ApiError) {
+      if (error instanceof ApiError || error instanceof PaymentError) {
         if (error.status === 429) res.setHeader('Retry-After', String(Math.ceil(rateWindow / 1000)));
         if (error.status === 401) res.setHeader('WWW-Authenticate', 'Bearer');
         return send(res, error.status, { error: { code: error.code, message: error.message, ...(error.fields ? { fields: error.fields } : {}) } });

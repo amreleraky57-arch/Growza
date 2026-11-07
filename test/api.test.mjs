@@ -349,3 +349,17 @@ test('static allowlist denies private source/data and encoded traversal paths', 
     assert.ok(!response.text.includes('growza-test-token'));
   }
 });
+
+
+test('payment HTTP routes require admin creation, verify public status and reject forged webhook',async t=>{
+ let order;const provider={async add(payload){order=payload;return {success:true,transactionNo:'HTTP123',url:'https://payment.paylink.sa/pay/info/HTTP123'};},async get(){return {success:true,transactionNo:'HTTP123',amount:50,orderStatus:'Pending',gatewayOrderRequest:{orderNumber:order.orderNumber,currency:'SAR'}};}};
+ const f=await fixture(t,{paymentConfig:{enabled:true,configured:true,mode:'sandbox',origin:'https://www.growza.digital',webhook:'isolated-http-test-secret-at-least-32-chars',account:'test'},paymentProvider:provider});
+ const created=await f.request('/api/v1/leads',{method:'POST',body:lead()});
+ const body={lead_id:created.json.data.id,request_id:randomUUID(),title:'Approved price',amount_minor:5000,mobile:'+966500000000',price_confirmed:true};
+ assert.equal((await f.request('/api/v1/payments',{method:'POST',body})).status,401);
+ assert.equal((await f.request('/api/v1/payments/config')).status,401);
+ const payment=await f.request('/api/v1/payments',{method:'POST',body,auth:true});assert.equal(payment.status,201,JSON.stringify(payment.json));
+ const result=await f.request('/api/v1/payments/'+payment.json.data.id+'/status?orderStatus=Paid');assert.equal(result.status,200);assert.equal(result.json.data.status,'pending');assert.equal(result.json.data.lead_id,undefined);
+ const forged=await f.request('/api/v1/paylink/webhook',{method:'POST',body:{apiVersion:'v2',merchantAccountNo:'test',transactionNo:'HTTP123',orderStatus:'Paid'}});assert.equal(forged.status,401);
+ const forbidden=await f.request('/api/v1/payments/'+payment.json.data.id+'/reconcile',{method:'POST',body:{},auth:true,headers:{Origin:'https://attacker.example'}});assert.equal(forbidden.status,403);
+});

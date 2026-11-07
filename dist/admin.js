@@ -3,11 +3,12 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const leadStatus = { new: 'جديد', contacted: 'تم التواصل', qualified: 'مؤهّل', won: 'مكتسب', lost: 'مغلق دون اتفاق' };
-  const eventTypes = { 'lead.created': 'طلب جديد', 'lead.updated': 'تحديث طلب', 'lead.converted': 'تحويل طلب إلى عميل', 'client.created': 'عميل جديد', 'client.updated': 'تحديث عميل' };
+  const eventTypes = { 'lead.created': 'طلب جديد', 'lead.updated': 'تحديث طلب', 'lead.converted': 'تحويل طلب إلى عميل', 'client.created': 'عميل جديد', 'client.updated': 'تحديث عميل', 'payment.paid': 'سداد تم التحقق منه' };
   let token = '';
   let sessionRevision = 0;
   let authenticated = false;
   let selectedLead = null;
+  let paymentRequestId = crypto.randomUUID();
   let selectedClientId = null;
   let leadSelection = 0;
   let clientSelection = 0;
@@ -39,11 +40,11 @@
     sessionRevision++;
     controllers.forEach(controller => controller.abort());
     controllers.clear();
-    selectedLead = null; selectedClientId = null; leadSelection++; clientSelection++;
+    selectedLead = null; selectedClientId = null; $('payment-list').replaceChildren(); $('payment-readiness').textContent=''; paymentRequestId=crypto.randomUUID(); leadSelection++; clientSelection++;
     Object.keys(lists).forEach(key => { lists[key] = listState(); $(`${key}-table`).replaceChildren(); $(`${key}-table`).removeAttribute('aria-busy'); $(`${key}-page`).textContent = ''; $(`${key}-prev`).disabled = true; $(`${key}-next`).disabled = true; });
     ['stat-leads', 'stat-clients', 'stat-events'].forEach(id => { $(id).textContent = '—'; });
     ['lead-fields', 'lead-message', 'lead-detail-title', 'lead-client-state', 'leads-count', 'clients-count', 'admin-status', 'erp-mode'].forEach(id => $(id).replaceChildren());
-    ['login-form', 'lead-update', 'client-form', 'lead-filter', 'client-filter'].forEach(id => $(id).reset());
+    ['login-form', 'lead-update', 'client-form', 'lead-filter', 'client-filter', 'payment-form'].forEach(id => $(id).reset());
     document.querySelectorAll('input, textarea, select').forEach(field => { field.setCustomValidity(''); field.removeAttribute('aria-invalid'); });
     $('lead-detail').hidden = true; $('client-detail').hidden = true;
     $('dashboard').hidden = true; $('logout').hidden = true; $('login-panel').hidden = false;
@@ -54,7 +55,7 @@
     const revision = sessionRevision;
     const controller = new AbortController();
     controllers.add(controller);
-    const timeout = setTimeout(() => controller.abort(), 10000);
+    const timeout = setTimeout(() => controller.abort(), path.startsWith('/payments') ? 28000 : 10000);
     try {
       const response = await fetch(`/api/v1${path}`, { method, headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, credentials: 'same-origin', cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal });
       if (revision !== sessionRevision) throw Object.assign(new Error('انتهت الجلسة.'), { code: 'SESSION_CLOSED' });
@@ -212,7 +213,10 @@
     if (typeof panel.scrollIntoView === 'function') panel.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
   }
   function showLead(lead) {
+    const changed = selectedLead?.id !== lead.id;
     selectedLead = lead;
+    if(changed){$('payment-form').reset();paymentRequestId=crypto.randomUUID();$('pay-title').value=lead.service||'';$('pay-mobile').value=(lead.phone||'').replace(/[^+0-9]/g,'');}
+    void loadPayments(lead.id);
     $('lead-detail-title').textContent = lead.reference;
     const entries = [['الاسم', lead.name], ['البريد الإلكتروني', lead.email], ['الهاتف', lead.phone], ['النشاط', lead.business], ['الخدمة', lead.service], ['تاريخ الطلب', date(lead.created_at)], ['آخر تحديث', date(lead.updated_at)]];
     $('lead-fields').replaceChildren(...entries.map(([label, value]) => { const item = node('div'); item.append(node('dt', label), node('dd', value || '—')); return item; }));
@@ -223,6 +227,44 @@
     $('convert-lead').disabled = Boolean(lead.client_id);
     $('convert-lead').textContent = lead.client_id ? 'تم إنشاء سجل العميل' : 'تحويل إلى عميل ↗';
   }
+  const paymentLabels={creating:'جارٍ الإنشاء',pending:'بانتظار السداد',paid:'تم التحقق من السداد',canceled:'ملغى',reconcile_required:'يحتاج مطابقة مع Paylink'};
+  async function loadPayments(id){
+    $('pay-create').disabled=true;
+    try{
+      const [config,result]=await Promise.all([api('/payments/config'),api('/payments?lead_id='+encodeURIComponent(id))]);
+      if(selectedLead?.id!==id)return;
+      const ready=config.data.enabled&&config.data.configured&&config.data.schema_ready;
+      $('pay-create').disabled=!ready;
+      $('payment-readiness').textContent=ready?(config.data.environment==='production'?'Paylink — الوضع الفعلي':'Paylink — وضع تجريبي، لا تستخدم بطاقات حقيقية'):'الدفع غير جاهز. أكمل إعدادات Paylink وجداول قاعدة البيانات على الخادم.';
+      $('payment-list').replaceChildren(...result.data.map(payment=>{
+        const row=node('article',undefined,'record-message');
+        row.append(node('strong',payment.title+' — '+(payment.amount_minor/100).toFixed(2)+' ر.س'),node('p',paymentLabels[payment.status]+(payment.review_required?' / يحتاج مراجعة':'')),node('p',payment.reference));
+        if(payment.payment_url){
+          const url=new URL(payment.payment_url);
+          if(url.protocol==='https:'&&(url.hostname==='paylink.sa'||url.hostname.endsWith('.paylink.sa'))){
+            const link=node('a','فتح رابط Paylink ↗');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';row.append(link);
+            const copy=node('button','نسخ الرابط','button ghost');copy.type='button';copy.addEventListener('click',()=>{void navigator.clipboard.writeText(url.href).then(()=>notify('تم نسخ رابط الدفع.','success'),()=>notify('تعذر النسخ. افتح الرابط وانسخه من العنوان.','error'));});row.append(copy);
+          }
+        }
+        const form=node('form');
+        let number;
+        if(!payment.transaction_no){const label=node('label','رقم المعاملة من لوحة Paylink للمطابقة (لا تنشئ رابطًا بديلًا)');number=node('input');number.required=true;number.pattern='[a-zA-Z0-9_-]{1,100}';number.maxLength=100;label.append(number);form.append(label);}
+        const check=node('button',payment.transaction_no?'تحقق من السداد':'مطابقة المعاملة','button secondary');check.type='submit';check.disabled=!ready;form.append(check);
+        form.addEventListener('submit',async event=>{event.preventDefault();try{await busy(form,()=>api('/payments/'+payment.id+'/reconcile',{method:'POST',body:number?{transaction_no:number.value.trim()}: {}}));await loadPayments(id);}catch(error){handleError(error);}});row.append(form);return row;
+      }));
+    }catch(error){if(selectedLead?.id===id){$('payment-readiness').textContent='تعذر قراءة إعدادات الدفع.';handleError(error);}}
+  }
+  $('payment-form').addEventListener('submit',async event=>{
+    event.preventDefault();if(!selectedLead)return;
+    const id=selectedLead.id,raw=$('pay-amount').value;
+    if(!/^\d+(?:\.\d{1,2})?$/.test(raw)){notify('أدخل مبلغًا بمنزلتين عشريتين بحد أقصى.','error');return;}
+    const [whole,fraction='']=raw.split('.'),minor=Number(BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0')));
+    try{
+      await busy(event.currentTarget,()=>api('/payments',{method:'POST',body:{lead_id:id,request_id:paymentRequestId,title:$('pay-title').value.trim(),amount_minor:minor,mobile:$('pay-mobile').value.trim(),price_confirmed:$('pay-confirm').checked}}));
+      paymentRequestId=crypto.randomUUID();$('pay-amount').value='';$('pay-confirm').checked=false;notify('تم إنشاء رابط الدفع. شاركه مع العميل بعد مراجعة المبلغ.','success');
+    }catch(error){handleError(error);notify((error.message||'تعذر تأكيد إنشاء الرابط.')+' راجع قائمة المعاملات ولوحة Paylink قبل إنشاء طلب جديد.','error');}
+    finally{if(selectedLead?.id===id)await loadPayments(id);}
+  });
   async function openLead(id) {
     const selection = ++leadSelection; $('lead-detail').hidden = true;
     try { const result = await api(`/leads/${encodeURIComponent(id)}`); if (selection !== leadSelection) return; showLead(result.data); revealPanel($('lead-detail'), $('lead-detail-title')); } catch (error) { handleError(error); }

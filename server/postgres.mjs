@@ -7,7 +7,7 @@ export function parameters(sql){
  let i=0;
  // Application SQL has no comments or dollar strings. Never substitute inside literals.
  return sql.replace(/'(?:''|[^'])*'|\?|\s+COLLATE NOCASE\b/g,m=>m==='?'?'$'+(++i):m.startsWith(' COLLATE')?'':m)
-  .replace(/\bLIKE\b/g,'ILIKE').replace(/\b(clients|leads|erp_events)\b/g,'growza_private.$1');
+  .replace(/\bLIKE\b/g,'ILIKE').replace(/\b(clients|leads|erp_events|payments)\b/g,'growza_private.$1');
 }
 export function openPostgres({connectionString,pool:provided,ca}={}){
  const localTypes={getTypeParser(oid,format){return oid===20 ? value=>{const n=Number(value);if(!Number.isSafeInteger(n))throw Error('Unsafe count');return n;} : types.getTypeParser(oid,format);}};
@@ -23,6 +23,7 @@ export function openPostgres({connectionString,pool:provided,ca}={}){
  const pool=provided||new Pool({connectionString,ssl,max:3,connectionTimeoutMillis:7000,query_timeout:8000,idleTimeoutMillis:10000,allowExitOnIdle:true,application_name:'growza',types:localTypes});
  if(!provided)pool.on('error',()=>console.error('GROWZA database connection interrupted.'));
  const db={
+  dialect:'postgres',
   async query(sql,values=[]){const client=scope.getStore()?.db===db?scope.getStore().client:pool;return client.query({text:parameters(sql),values,types:localTypes});},
   prepare(sql){return {async get(...v){return (await db.query(sql,v)).rows[0];},async all(...v){return (await db.query(sql,v)).rows;},async run(...v){return {changes:(await db.query(sql,v)).rowCount};}};},
   async transaction(fn){

@@ -5,3 +5,6 @@
 /* Keep wide RTL data tables inside their own scrollports on narrow screens. */
 html{overflow-x:clip}body{min-width:0}.table-wrap{min-width:0;max-width:100%;contain:paint}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+#payment-form input[type="checkbox"]{width:1.15rem;height:1.15rem;display:inline-block;vertical-align:middle;margin-inline-end:.55rem;accent-color:var(--green,#073e32)}
+#payment-list article{margin-block:1rem}#payment-list form{margin-block-start:1rem}#payment-list a{display:inline-block;margin-inline-end:1rem}#payment-list p{overflow-wrap:anywhere}
