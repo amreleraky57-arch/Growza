@@ -7,3 +7,8 @@
 !.env.example
 node_modules/
 *.log
+
+public/
+.vercel/
+
+.secrets/

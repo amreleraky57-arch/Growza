@@ -128,6 +128,11 @@ function loadToken(dataDir, supplied) {
 function bodyJson(req, maxBytes) {
   if ((req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') throw new ApiError(415, 'unsupported_media_type', 'أرسل البيانات بصيغة application/json.');
   if (Number(req.headers['content-length']) > maxBytes) throw new ApiError(413, 'body_too_large', 'حجم البيانات أكبر من المسموح.');
+  if(req.body!==undefined){
+    const encoded=typeof req.body==='string'?req.body:JSON.stringify(req.body);
+    if(Buffer.byteLength(encoded)>maxBytes)throw new ApiError(413,'body_too_large','Request too large.');
+    try{return Promise.resolve(JSON.parse(encoded));}catch{throw new ApiError(400,'invalid_json','Invalid JSON.');}
+  }
   return new Promise((resolveBody, reject) => {
     let size = 0, chunks = [], done = false;
     req.on('data', chunk => {
@@ -150,9 +155,10 @@ export function createApp(options = {}) {
   const dataDir = resolve(options.dataDir || process.env.GROWZA_DATA_DIR || resolve(projectRoot, '.local'));
   const defaultPublic = existsSync(resolve(projectRoot, 'dist', 'index.html')) ? resolve(projectRoot, 'dist') : projectRoot;
   const publicDir = realpathSync(resolve(options.publicDir || options.staticDir || process.env.GROWZA_PUBLIC_DIR || defaultPublic));
-  const db = initDatabase(dataDir);
+  const db = options.db || initDatabase(dataDir);
   let token;
-  try { token = loadToken(dataDir, options.adminToken || process.env.GROWZA_ADMIN_TOKEN); } catch (error) { db.close(); throw error; }
+  try { token = options.serverless ? (options.adminToken || process.env.GROWZA_ADMIN_TOKEN) : loadToken(dataDir, options.adminToken || process.env.GROWZA_ADMIN_TOKEN);
+    if (typeof token !== "string" || token.length < 32 || token.length > 512 || /\s/.test(token)) throw new Error("Configure GROWZA_ADMIN_TOKEN securely."); } catch (error) { db.close(); throw error; }
   const tokenHash = hash(token);
   const publicMax = options.rateLimitMax ?? 10;
   const rateWindow = options.rateLimitWindowMs ?? 10 * 60 * 1000;
@@ -161,17 +167,18 @@ export function createApp(options = {}) {
   const host = options.host || process.env.HOST || '127.0.0.1';
   let closed = false;
 
-  function transaction(fn) { db.exec('BEGIN IMMEDIATE'); try { const result = fn(); db.exec('COMMIT'); return result; } catch (error) { db.exec('ROLLBACK'); throw error; } }
-  function event(type, entity) {
-    db.prepare('INSERT INTO erp_events(id,type,entity_id,created_at,payload) VALUES(?,?,?,?,?)').run(randomUUID(), type, entity.id, now(), JSON.stringify(entity));
+  async function transaction(fn) { if(db.transaction)return db.transaction(fn); db.exec('BEGIN IMMEDIATE'); try { const result = await fn(); db.exec('COMMIT'); return result; } catch (error) { db.exec('ROLLBACK'); throw error; } }
+  async function event(type, entity) {
+    (await db.prepare('INSERT INTO erp_events(id,type,entity_id,created_at,payload) VALUES(?,?,?,?,?)').run(randomUUID(), type, entity.id, now(), JSON.stringify(entity)));
   }
   const leadFields = 'id,reference,name,email,phone,business,service,message,status,internal_notes,client_id,consent_at,created_at,updated_at';
-  const getLead = id => db.prepare(`SELECT ${leadFields} FROM leads WHERE id=?`).get(id);
-  const getClient = id => db.prepare('SELECT * FROM clients WHERE id=?').get(id);
+  const getLead = async id => (await db.prepare(`SELECT ${leadFields} FROM leads WHERE id=?`).get(id));
+  const getClient = async id => (await db.prepare('SELECT * FROM clients WHERE id=?').get(id));
   const publicLead = lead => ({ id: lead.id, reference: lead.reference, status: lead.status, created_at: lead.created_at });
-  const getEvent = id => { const row = db.prepare('SELECT * FROM erp_events WHERE id=?').get(id); return row && { ...row, payload: JSON.parse(row.payload) }; };
+  const getEvent = async id => { const row = (await db.prepare('SELECT * FROM erp_events WHERE id=?').get(id)); return row && { ...row, payload: JSON.parse(row.payload) }; };
 
-  function rateCheck(key, maximum, increment = true) {
+  async function rateCheck(key, maximum, increment = true) {
+    if(options.rateCheck)return options.rateCheck(key,maximum,increment,rateWindow);
     const timestamp = Date.now();
     if (rateBuckets.size >= 10000) for (const [bucketKey, value] of rateBuckets) if (timestamp >= value.expires) rateBuckets.delete(bucketKey);
     let bucket = rateBuckets.get(key);
@@ -180,17 +187,22 @@ export function createApp(options = {}) {
     if (bucket.count >= maximum) throw new ApiError(429, 'rate_limited', 'طلبات كثيرة. حاول مرة أخرى لاحقًا.');
     if (increment) bucket.count++;
   }
-  function admin(req) {
-    const ip = req.socket.remoteAddress || 'unknown';
-    rateCheck(`auth:${ip}`, 10, false);
+  async function admin(req) {
+    const ip = options.clientIp ? options.clientIp(req) : req.socket.remoteAddress || 'unknown';
+    await rateCheck(`auth:${ip}`, 10, false);
     const auth = req.headers.authorization || '';
     const supplied = auth.startsWith('Bearer ') ? auth.slice(7) : '';
     if (!supplied || supplied.length > 512 || !timingSafeEqual(hash(supplied), tokenHash)) {
-      rateCheck(`auth:${ip}`, 10);
+      await rateCheck(`auth:${ip}`, 10);
       throw new ApiError(401, 'unauthorized', 'مفتاح الإدارة غير صالح أو غير موجود.');
     }
   }
   function secureHost(req) {
+    if(options.serverless){
+      const candidate=req.headers.host?.toLowerCase();
+      if(!options.allowedHosts?.includes(candidate))throw new ApiError(403,"invalid_host","عنوان الطلب غير مسموح.");
+      return;
+    }
     let hostname, port;
     try { const address = new URL(`http://${req.headers.host}`); hostname = address.hostname; port = address.port || '80'; }
     catch { throw new ApiError(400, 'invalid_host', 'عنوان الطلب غير صالح.'); }
@@ -206,35 +218,35 @@ export function createApp(options = {}) {
     if (!['http:', 'https:'].includes(origin.protocol) || origin.host.toLowerCase() !== req.headers.host.toLowerCase() || origin.username || origin.password) throw new ApiError(403, 'invalid_origin', 'مصدر الطلب غير مسموح.');
   }
   function send(res, status, payload) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(payload)); }
-  function createClient(input) {
+  async function createClient(input) {
     const timestamp = now();
     const entity = { id: randomUUID(), name: input.name, email: input.email, phone: input.phone || '', business: input.business || '', notes: input.notes || '', external_id: input.external_id || '', created_at: timestamp, updated_at: timestamp };
-    db.prepare('INSERT INTO clients(id,name,email,phone,business,notes,external_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)').run(...Object.values(entity));
-    event('client.created', entity);
+    (await db.prepare('INSERT INTO clients(id,name,email,phone,business,notes,external_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)').run(...Object.values(entity)));
+    await event('client.created', entity);
     return entity;
   }
   async function api(req, res, url) {
     const path = url.pathname;
     const method = req.method;
-    if (path === `${API}/health` && method === 'GET') return send(res, 200, { data: { status: 'ok', api_version: 'v1' } });
+    if (path === `${API}/health` && method === 'GET') {if(options.db)await db.query('SELECT 1');return send(res,200,{data:{status:'ok',api_version:'v1'}});}
     if (path === `${API}/leads` && method === 'POST') {
-      originCheck(req); rateCheck(`leads:${req.socket.remoteAddress || 'unknown'}`, publicMax);
+      originCheck(req); await rateCheck(`leads:${(options.clientIp ? options.clientIp(req) : req.socket.remoteAddress || 'unknown')}`, publicMax);
       const input = leadInput(await bodyJson(req, bodyMax));
       const fingerprint = hash(JSON.stringify(input)).toString('hex');
-      const previous = db.prepare('SELECT * FROM leads WHERE request_id=?').get(input.request_id);
+      const entity = await transaction(async () => {
+      const previous = (await db.prepare('SELECT * FROM leads WHERE request_id=?').get(input.request_id));
       if (previous) {
         if (previous.request_hash !== fingerprint) throw new ApiError(409, 'idempotency_conflict', 'استُخدم معرّف الطلب لبيانات مختلفة.');
-        return send(res, 200, { data: publicLead(previous) });
+        return { row:previous, replay:true };
       }
       const timestamp = now(), id = randomUUID();
       const reference = `GZ-${timestamp.slice(0, 10).replaceAll('-', '')}-${randomBytes(4).toString('hex').toUpperCase()}`;
-      const entity = transaction(() => {
-        db.prepare(`INSERT INTO leads(id,reference,request_id,request_hash,name,email,phone,business,service,message,consent_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, reference, input.request_id, fingerprint, input.name, input.email, input.phone, input.business, input.service, input.message, timestamp, timestamp, timestamp);
-        const row = getLead(id); event('lead.created', row); return row;
+        (await db.prepare(`INSERT INTO leads(id,reference,request_id,request_hash,name,email,phone,business,service,message,consent_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, reference, input.request_id, fingerprint, input.name, input.email, input.phone, input.business, input.service, input.message, timestamp, timestamp, timestamp));
+        const row = await getLead(id); await event('lead.created', row); return {row,replay:false};
       });
-      return send(res, 201, { data: publicLead(entity) });
+      return send(res, entity.replay ? 200 : 201, { data: publicLead(entity.row) });
     }
-    admin(req);
+    await admin(req);
     if (['POST', 'PATCH', 'DELETE', 'PUT'].includes(method)) originCheck(req);
     if (path === `${API}/leads` && method === 'GET') {
       const { limit, offset } = pagination(url.searchParams);
@@ -246,21 +258,22 @@ export function createApp(options = {}) {
       if (status) { where.push('status=?'); params.push(status); }
       if (search) { where.push('(name LIKE ? ESCAPE \'\\\' OR email LIKE ? ESCAPE \'\\\' OR business LIKE ? ESCAPE \'\\\' OR reference LIKE ? ESCAPE \'\\\')'); const term = `%${search.replace(/[\\%_]/g, '\\$&')}%`; params.push(term, term, term, term); }
       const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
-      const total = db.prepare('SELECT count(*) AS count FROM leads' + clause).get(...params).count;
-      const rows = db.prepare(`SELECT ${leadFields} FROM leads${clause} ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).all(...params, limit, offset);
+      const total = (await db.prepare('SELECT count(*) AS count FROM leads' + clause).get(...params)).count;
+      const rows = (await db.prepare(`SELECT ${leadFields} FROM leads${clause} ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).all(...params, limit, offset));
       return send(res, 200, { data: rows, meta: { total, limit, offset } });
     }
     let match = path.match(/^\/api\/v1\/leads\/([0-9a-f-]+)$/i);
     if (match && ['GET', 'PATCH'].includes(method)) {
-      let lead = getLead(match[1]); if (!lead) missing();
+      let lead = await getLead(match[1]); if (!lead) missing();
       if (method === 'PATCH') {
         const body = await bodyJson(req, bodyMax); objectPayload(body, ['status', 'internal_notes']);
         if (!Object.keys(body).length) invalid({ body: 'أرسل حقلًا واحدًا على الأقل.' });
         if ('status' in body && !statuses.includes(body.status)) invalid({ status: 'حالة الطلب غير صالحة.' });
         const notes = text(body.internal_notes, 'internal_notes', { max: 4000 });
-        lead = transaction(() => {
-          db.prepare('UPDATE leads SET status=?,internal_notes=?,updated_at=? WHERE id=?').run(body.status ?? lead.status, notes ?? lead.internal_notes, now(), lead.id);
-          const row = getLead(lead.id); event('lead.updated', row); return row;
+        lead = await transaction(async () => {
+          lead=await getLead(lead.id);
+          (await db.prepare('UPDATE leads SET status=?,internal_notes=?,updated_at=? WHERE id=?').run(body.status ?? lead.status, notes ?? lead.internal_notes, now(), lead.id));
+          const row = await getLead(lead.id); await event('lead.updated', row); return row;
         });
       }
       return send(res, 200, { data: lead });
@@ -268,14 +281,16 @@ export function createApp(options = {}) {
     match = path.match(/^\/api\/v1\/leads\/([0-9a-f-]+)\/convert$/i);
     if (match && method === 'POST') {
       const body = await bodyJson(req, bodyMax); objectPayload(body, []);
-      let lead = getLead(match[1]); if (!lead) missing();
-      if (lead.client_id) return send(res, 200, { data: { lead, client: getClient(lead.client_id) } });
+      let lead = await getLead(match[1]); if (!lead) missing();
+      if (lead.client_id) return send(res, 200, { data: { lead, client: await getClient(lead.client_id) } });
       let created = false;
-      const result = transaction(() => {
-        let client = db.prepare('SELECT * FROM clients WHERE email=? COLLATE NOCASE').get(lead.email);
-        if (!client) { client = createClient({ name: lead.name, email: lead.email, phone: lead.phone, business: lead.business }); created = true; }
-        db.prepare('UPDATE leads SET client_id=?,status=?,updated_at=? WHERE id=?').run(client.id, 'won', now(), lead.id);
-        lead = getLead(lead.id); event('lead.updated', lead);
+      const result = await transaction(async () => {
+        lead=await getLead(lead.id);
+        if(lead.client_id)return {lead,client:await getClient(lead.client_id)};
+        let client = (await db.prepare('SELECT * FROM clients WHERE email=? COLLATE NOCASE').get(lead.email));
+        if (!client) { client = await createClient({ name: lead.name, email: lead.email, phone: lead.phone, business: lead.business }); created = true; }
+        (await db.prepare('UPDATE leads SET client_id=?,status=?,updated_at=? WHERE id=?').run(client.id, 'won', now(), lead.id));
+        lead = await getLead(lead.id); await event('lead.updated', lead);
         return { client, lead };
       });
       return send(res, created ? 201 : 200, { data: result });
@@ -287,54 +302,54 @@ export function createApp(options = {}) {
       const term = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
       const clause = search ? ' WHERE name LIKE ? ESCAPE \'\\\' OR email LIKE ? ESCAPE \'\\\' OR business LIKE ? ESCAPE \'\\\'' : '';
       const params = search ? [term, term, term] : [];
-      const total = db.prepare('SELECT count(*) AS count FROM clients' + clause).get(...params).count;
-      return send(res, 200, { data: db.prepare(`SELECT * FROM clients${clause} ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).all(...params, limit, offset), meta: { total, limit, offset } });
+      const total = (await db.prepare('SELECT count(*) AS count FROM clients' + clause).get(...params)).count;
+      return send(res, 200, { data: (await db.prepare(`SELECT * FROM clients${clause} ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).all(...params, limit, offset)), meta: { total, limit, offset } });
     }
     if (path === `${API}/clients` && method === 'POST') {
       const input = clientInput(await bodyJson(req, bodyMax));
-      if (db.prepare('SELECT id FROM clients WHERE email=? COLLATE NOCASE').get(input.email)) throw new ApiError(409, 'duplicate_email', 'يوجد عميل بهذا البريد الإلكتروني.');
-      return send(res, 201, { data: transaction(() => createClient(input)) });
+      if ((await db.prepare('SELECT id FROM clients WHERE email=? COLLATE NOCASE').get(input.email))) throw new ApiError(409, 'duplicate_email', 'يوجد عميل بهذا البريد الإلكتروني.');
+      return send(res, 201, { data: await transaction(async () => await createClient(input)) });
     }
     match = path.match(/^\/api\/v1\/clients\/([0-9a-f-]+)$/i);
     if (match && ['GET', 'PATCH'].includes(method)) {
-      let client = getClient(match[1]); if (!client) missing();
+      let client = await getClient(match[1]); if (!client) missing();
       if (method === 'PATCH') {
         const input = clientInput(await bodyJson(req, bodyMax), true);
-        if (input.email && db.prepare('SELECT id FROM clients WHERE email=? COLLATE NOCASE AND id<>?').get(input.email, client.id)) throw new ApiError(409, 'duplicate_email', 'يوجد عميل آخر بهذا البريد الإلكتروني.');
-        client = transaction(() => {
-          const merged = { ...client, ...input, updated_at: now() };
-          db.prepare('UPDATE clients SET name=?,email=?,phone=?,business=?,notes=?,external_id=?,updated_at=? WHERE id=?').run(merged.name, merged.email, merged.phone, merged.business, merged.notes, merged.external_id, merged.updated_at, merged.id);
-          const row = getClient(client.id); event('client.updated', row); return row;
+        if (input.email && (await db.prepare('SELECT id FROM clients WHERE email=? COLLATE NOCASE AND id<>?').get(input.email, client.id))) throw new ApiError(409, 'duplicate_email', 'يوجد عميل آخر بهذا البريد الإلكتروني.');
+        client = await transaction(async () => {
+          const merged = { ...await getClient(client.id), ...input, updated_at: now() };
+          (await db.prepare('UPDATE clients SET name=?,email=?,phone=?,business=?,notes=?,external_id=?,updated_at=? WHERE id=?').run(merged.name, merged.email, merged.phone, merged.business, merged.notes, merged.external_id, merged.updated_at, merged.id));
+          const row = await getClient(client.id); await event('client.updated', row); return row;
         });
       }
       return send(res, 200, { data: client });
     }
-    if (path === `${API}/integrations/erp/status` && method === 'GET') return send(res, 200, { data: { mode: 'not_connected', pending_events: db.prepare("SELECT count(*) AS count FROM erp_events WHERE status='pending'").get().count } });
+    if (path === `${API}/integrations/erp/status` && method === 'GET') return send(res, 200, { data: { mode: 'not_connected', pending_events: (await db.prepare("SELECT count(*) AS count FROM erp_events WHERE status='pending'").get()).count } });
     if (path === `${API}/integrations/erp/events` && method === 'GET') {
       const { limit, offset } = pagination(url.searchParams), status = url.searchParams.get('status') || 'pending';
       if (!['pending', 'acknowledged'].includes(status)) invalid({ status: 'حالة الحدث غير صالحة.' });
-      const rows = db.prepare('SELECT * FROM erp_events WHERE status=? ORDER BY created_at,id LIMIT ? OFFSET ?').all(status, limit, offset).map(row => ({ ...row, payload: JSON.parse(row.payload) }));
-      return send(res, 200, { data: rows, meta: { total: db.prepare('SELECT count(*) AS count FROM erp_events WHERE status=?').get(status).count, limit, offset } });
+      const rows = (await db.prepare('SELECT * FROM erp_events WHERE status=? ORDER BY created_at,id LIMIT ? OFFSET ?').all(status, limit, offset)).map(row => ({ ...row, payload: JSON.parse(row.payload) }));
+      return send(res, 200, { data: rows, meta: { total: (await db.prepare('SELECT count(*) AS count FROM erp_events WHERE status=?').get(status)).count, limit, offset } });
     }
     match = path.match(/^\/api\/v1\/integrations\/erp\/events\/([0-9a-f-]+)\/ack$/i);
     if (match && method === 'POST') {
       const body = await bodyJson(req, bodyMax); objectPayload(body, ['external_id']);
       const externalId = text(body.external_id, 'external_id', { max: 200 }) || '';
-      const existing = getEvent(match[1]); if (!existing) missing();
+      const existing = await getEvent(match[1]); if (!existing) missing();
       if (existing.status === 'acknowledged') {
         if (externalId && externalId !== existing.external_id) throw new ApiError(409, 'acknowledgement_conflict', 'تم تأكيد الحدث بمعرّف خارجي مختلف.');
         return send(res, 200, { data: existing });
       }
-      const entity = transaction(() => {
-        db.prepare("UPDATE erp_events SET status='acknowledged',acknowledged_at=?,external_id=? WHERE id=?").run(now(), externalId, existing.id);
-        return getEvent(existing.id);
+      const entity = await transaction(async () => {
+        (await db.prepare("UPDATE erp_events SET status='acknowledged',acknowledged_at=?,external_id=? WHERE id=?").run(now(), externalId, existing.id));
+        return await getEvent(existing.id);
       });
       return send(res, 200, { data: entity });
     }
     throw new ApiError(404, 'not_found', 'المسار المطلوب غير موجود.');
   }
 
-  const server = http.createServer(async (req, res) => {
+  const handler = async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Frame-Options', 'DENY');
@@ -366,15 +381,20 @@ export function createApp(options = {}) {
         if (error.status === 401) res.setHeader('WWW-Authenticate', 'Bearer');
         return send(res, error.status, { error: { code: error.code, message: error.message, ...(error.fields ? { fields: error.fields } : {}) } });
       }
+      if(error.code==='23505')return send(res,409,{error:{code:'duplicate_record',message:'يوجد سجل بهذه البيانات بالفعل.'}});
+      if(error.status===429)return send(res,429,{error:{code:'rate_limited',message:'طلبات كثيرة. حاول مرة أخرى لاحقًا.'}});
       if (['ENOENT', 'ENOTDIR', 'EACCES'].includes(error.code)) return send(res, 404, { error: { code: 'not_found', message: 'الملف المطلوب غير موجود.' } });
       // Do not include request bodies, SQLite errors, paths or authentication data in responses/logs.
       console.error('Request failed with an internal error.');
       send(res, 500, { error: { code: 'internal_error', message: 'تعذّر إكمال الطلب. حاول لاحقًا.' } });
     }
-  });
+  };
+  let pending=Promise.resolve();
+  const handle = options.serverless ? handler : (req,res)=>{const turn=pending.then(()=>handler(req,res));pending=turn.catch(()=>{});return turn;};
+  const server=http.createServer(handle);
   server.requestTimeout = 20000;
   server.headersTimeout = 10000;
   server.keepAliveTimeout = 5000;
   server.maxHeadersCount = 50;
-  return { server, db, dataDir, async close() { if (closed) return; closed = true; if (server.listening) await new Promise((resolveClose, reject) => { server.close(error => error ? reject(error) : resolveClose()); server.closeIdleConnections(); }); db.close(); } };
+  return { server, handler:handle, db, dataDir, async close() { if (closed) return; closed = true; if (server.listening) await new Promise((resolveClose, reject) => { server.close(error => error ? reject(error) : resolveClose()); server.closeIdleConnections(); }); await db.close(); } };
 }
