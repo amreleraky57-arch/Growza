@@ -1,5 +1,6 @@
 import {createMatjariBridge} from './matjari.mjs';
-import {paylinkConfig,PaymentError} from './paylink.mjs';
+import {gatewayConfig} from './moyasar.mjs';
+import {PaymentError} from './paylink.mjs';
 import {createPayments} from './payments.mjs';
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
@@ -175,7 +176,7 @@ export function createApp(options = {}) {
     (await db.prepare('INSERT INTO erp_events(id,type,entity_id,created_at,payload) VALUES(?,?,?,?,?)').run(randomUUID(), type, entity.id, now(), JSON.stringify(entity)));
   }
   const matjari=options.matjariBridge||createMatjariBridge(options.env||process.env);
-  const payments=createPayments({db,transaction,event,config:options.paymentConfig||paylinkConfig(options.env||process.env),...(options.paymentProvider?{provider:options.paymentProvider}:{})});
+  const payments=createPayments({db,transaction,event,config:options.paymentConfig||gatewayConfig(options.env||process.env),...(options.paymentProvider?{provider:options.paymentProvider}:{})});
   const leadFields = 'id,reference,name,email,phone,business,service,message,status,internal_notes,client_id,consent_at,created_at,updated_at';
   const getLead = async id => (await db.prepare(`SELECT ${leadFields} FROM leads WHERE id=?`).get(id));
   const getClient = async id => (await db.prepare('SELECT * FROM clients WHERE id=?').get(id));

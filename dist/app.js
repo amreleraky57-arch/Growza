@@ -202,12 +202,36 @@
     if (!Number.isInteger(index) || index < 0 || index > 2) return;
     const title = `${data.label} — ${data.names[index]}`;
     const period = data.periods?.[index] || data.period;
-    const message = `مرحبًا GROWZA، أود طلب ${title}.\nالسعر الاسترشادي: ${money(data.prices[index])} ر.س (${period}).\nأرجو تأكيد نطاق العمل والضريبة والسعر النهائي، ثم إرسال رابط Paylink للدفع.`;
+    const message = `مرحبًا GROWZA، أود طلب ${title}.\nالسعر الاسترشادي: ${money(data.prices[index])} ر.س (${period}).\nأرجو تأكيد نطاق العمل والضريبة والسعر النهائي، ثم إرسال رابطًا آمنًا للدفع.`;
     if (!orderDialog || typeof orderDialog.showModal !== 'function') { window.open(whatsappUrl(message), '_blank', 'noopener,noreferrer'); return; }
     document.getElementById('order-title').textContent = title;
     document.getElementById('order-price').textContent = `${money(data.prices[index])} ر.س · ${period}`;
     document.getElementById('order-features').replaceChildren(...data.features[index].map(feature => { const item = document.createElement('li'); item.textContent = feature; return item; }));
     document.getElementById('order-terms').textContent = `${data.terms[index]} ${data.note} الأسعار استرشادية؛ تُؤكّد الضريبة والقيمة النهائية في عرض السعر.`;
+    document.getElementById('order-site').onclick = () => {
+      if (submitting) return;
+      const service = form.elements.namedItem('service');
+      const brief = form.elements.namedItem('message');
+      const prefix = 'طلب باقة ' + title + ' (' + document.getElementById('order-price').textContent + ')';
+      const notes = previousPrefix && brief.value.startsWith(previousPrefix)
+        ? brief.value.slice(previousPrefix.length).trimStart() : brief.value;
+      const next = prefix + '\n' + notes;
+      if (next.length > brief.maxLength) {
+        document.getElementById('order-terms').textContent = 'اختصر نبذة المشروع قليلًا لإضافة الباقة دون حذف تفاصيلك.';
+        return;
+      }
+      service.value = data.label.startsWith('الاستشارات') ? 'الاستشارات' : data.label;
+      brief.value = next;
+      previousPrefix = prefix;
+      brief.dispatchEvent(new Event('input', {bubbles:true}));
+      service.dispatchEvent(new Event('input', {bubbles:true}));
+      orderDialog.close();
+      location.hash = 'contact';
+      requestAnimationFrame(() => {
+        form.scrollIntoView({block:'center'});
+        form.elements.namedItem('name').focus({preventScroll:true});
+      });
+    };
     document.getElementById('order-link').href = whatsappUrl(message);
     showOrder(trigger);
   });
@@ -292,6 +316,7 @@
   const fields = form ? [...form.querySelectorAll('input, textarea, select')] : [];
   let submitting = false;
   let saved = false;
+  let previousPrefix = '';
   let requestId = null;
   function setFormStatus(kind, text, reference) {
     if (!status) return;
@@ -451,3 +476,4 @@
   }
   updateMobileCta();
 })();
+

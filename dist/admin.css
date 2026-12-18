@@ -8,3 +8,4 @@ html{overflow-x:clip}body{min-width:0}.table-wrap{min-width:0;max-width:100%;con
 
 #payment-form input[type="checkbox"]{width:1.15rem;height:1.15rem;display:inline-block;vertical-align:middle;margin-inline-end:.55rem;accent-color:var(--green,#073e32)}
 #payment-list article{margin-block:1rem}#payment-list form{margin-block-start:1rem}#payment-list a{display:inline-block;margin-inline-end:1rem}#payment-list p{overflow-wrap:anywhere}
+body{background:#f3f6f2}.admin-header{background:linear-gradient(110deg,#095848,#032c25);border-bottom:3px solid #d8b876}.login-panel,.detail-panel,.workspace-panel{border-radius:20px;box-shadow:0 12px 40px #052f2210}.login-panel{border-top:4px solid #d8b876}button,input,select,textarea{border-radius:10px}tbody tr:hover{background:#f3f7ee}

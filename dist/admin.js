@@ -227,7 +227,7 @@
     $('convert-lead').disabled = Boolean(lead.client_id);
     $('convert-lead').textContent = lead.client_id ? 'تم إنشاء سجل العميل' : 'تحويل إلى عميل ↗';
   }
-  const paymentLabels={creating:'جارٍ الإنشاء',pending:'بانتظار السداد',paid:'تم التحقق من السداد',canceled:'ملغى',reconcile_required:'يحتاج مطابقة مع Paylink'};
+  const paymentLabels={creating:'جارٍ الإنشاء',pending:'بانتظار السداد',paid:'تم التحقق من السداد',canceled:'ملغى',reconcile_required:'يحتاج مطابقة مع بوابة الدفع'};
   async function loadPayments(id){
     $('pay-create').disabled=true;
     try{
@@ -235,20 +235,20 @@
       if(selectedLead?.id!==id)return;
       const ready=config.data.enabled&&config.data.configured&&config.data.schema_ready;
       $('pay-create').disabled=!ready;
-      $('payment-readiness').textContent=ready?(config.data.environment==='production'?'Paylink — الوضع الفعلي':'Paylink — وضع تجريبي، لا تستخدم بطاقات حقيقية'):'الدفع غير جاهز. أكمل إعدادات Paylink وجداول قاعدة البيانات على الخادم.';
+      $('payment-readiness').textContent=ready?(config.data.environment==='production'?'بوابة الدفع — الوضع الفعلي':(config.data.gateway==='moyasar'?'ميسر':'Paylink')+' — وضع تجريبي، لا تستخدم بطاقات حقيقية'):'الدفع غير جاهز. أكمل إعدادات بوابة الدفع وجداول قاعدة البيانات على الخادم.';
       $('payment-list').replaceChildren(...result.data.map(payment=>{
         const row=node('article',undefined,'record-message');
         row.append(node('strong',payment.title+' — '+(payment.amount_minor/100).toFixed(2)+' ر.س'),node('p',paymentLabels[payment.status]+(payment.review_required?' / يحتاج مراجعة':'')),node('p',payment.reference));
         if(payment.payment_url){
           const url=new URL(payment.payment_url);
-          if(url.protocol==='https:'&&(url.hostname==='paylink.sa'||url.hostname.endsWith('.paylink.sa'))){
-            const link=node('a','فتح رابط Paylink ↗');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';row.append(link);
+          if(url.protocol==='https:'&&(url.hostname==='checkout.moyasar.com'||url.hostname==='paylink.sa'||url.hostname.endsWith('.paylink.sa'))){
+            const link=node('a','فتح رابط بوابة الدفع ↗');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';row.append(link);
             const copy=node('button','نسخ الرابط','button ghost');copy.type='button';copy.addEventListener('click',()=>{void navigator.clipboard.writeText(url.href).then(()=>notify('تم نسخ رابط الدفع.','success'),()=>notify('تعذر النسخ. افتح الرابط وانسخه من العنوان.','error'));});row.append(copy);
           }
         }
         const form=node('form');
         let number;
-        if(!payment.transaction_no){const label=node('label','رقم المعاملة من لوحة Paylink للمطابقة (لا تنشئ رابطًا بديلًا)');number=node('input');number.required=true;number.pattern='[a-zA-Z0-9_-]{1,100}';number.maxLength=100;label.append(number);form.append(label);}
+        if(!payment.transaction_no){const label=node('label','رقم المعاملة من لوحة بوابة الدفع للمطابقة (لا تنشئ رابطًا بديلًا)');number=node('input');number.required=true;number.pattern='[a-zA-Z0-9_-]{1,100}';number.maxLength=100;label.append(number);form.append(label);}
         const check=node('button',payment.transaction_no?'تحقق من السداد':'مطابقة المعاملة','button secondary');check.type='submit';check.disabled=!ready;form.append(check);
         form.addEventListener('submit',async event=>{event.preventDefault();try{await busy(form,()=>api('/payments/'+payment.id+'/reconcile',{method:'POST',body:number?{transaction_no:number.value.trim()}: {}}));await loadPayments(id);}catch(error){handleError(error);}});row.append(form);return row;
       }));
@@ -262,7 +262,7 @@
     try{
       await busy(event.currentTarget,()=>api('/payments',{method:'POST',body:{lead_id:id,request_id:paymentRequestId,title:$('pay-title').value.trim(),amount_minor:minor,mobile:$('pay-mobile').value.trim(),price_confirmed:$('pay-confirm').checked}}));
       paymentRequestId=crypto.randomUUID();$('pay-amount').value='';$('pay-confirm').checked=false;notify('تم إنشاء رابط الدفع. شاركه مع العميل بعد مراجعة المبلغ.','success');
-    }catch(error){handleError(error);notify((error.message||'تعذر تأكيد إنشاء الرابط.')+' راجع قائمة المعاملات ولوحة Paylink قبل إنشاء طلب جديد.','error');}
+    }catch(error){handleError(error);notify((error.message||'تعذر تأكيد إنشاء الرابط.')+' راجع قائمة المعاملات ولوحة بوابة الدفع قبل إنشاء طلب جديد.','error');}
     finally{if(selectedLead?.id===id)await loadPayments(id);}
   });
   async function openLead(id) {
