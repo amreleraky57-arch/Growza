@@ -23,6 +23,7 @@ export function createErpGateway(env,{bridge:provided}={}){
    send(res,result.replayed?200:201,{data:{id:result.id,reference:'MTJ-'+result.id,status:'new',storage:'matjari'}});return true;
   }catch(error){
    if(error instanceof ApiError)send(res,error.status,{error:{code:error.code,message:error.message,...(error.fields?{fields:error.fields}:{})}});
+   else if(req.method==='GET')send(res,503,{error:{code:'erp_unavailable',reason:error.reason|| (error.name==='TimeoutError'?'timeout':'network'),message:'تعذر تحديث بيانات الموقع من متجري.'}});
    else send(res,503,{error:{code:'erp_unavailable',message:'لم يصل تأكيد الحفظ من متجري. أعد المحاولة بنفس البيانات.'}});
    return true;
   }

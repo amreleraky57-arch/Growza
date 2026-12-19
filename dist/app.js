@@ -264,7 +264,14 @@
   // Server-only bridge credentials never reach the browser. Incoming labels are escaped
   // before entering existing template-based cards and comparison/dialog views.
   const safePlanText=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-  void fetch('/api/v1/site/catalog',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(9000)}).then(async response=>{if(!response.ok)return;const result=await response.json();if(!Array.isArray(result.data?.plans))return;
+  function catalogUnavailable(){
+    const note=document.createElement('p');
+    note.setAttribute('role','status');
+    note.className='section-intro';
+    note.textContent='تعذّر تحديث الباقات الآن. الأسعار المعروضة استرشادية، تواصل معنا لتأكيد السعر قبل الدفع.';
+    document.querySelector('#plans .tabs')?.before(note);
+  }
+  void fetch('/api/v1/site/catalog',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(9000)}).then(async response=>{if(!response.ok)return catalogUnavailable();const result=await response.json();if(!Array.isArray(result.data?.plans))return catalogUnavailable();
     const copy=result.data.content||{};
     const targets={intro:'.hero-copy .intro',services:'#services .section-intro',work:'#work .section-intro',pricing:'#plans .section-intro',about:'#about-title + p',aboutMore:'#about-title + p + p'};
     for(const key of ['social','ads','brand','web','consult'])targets[key]='[data-service-category="'+key+'"] p';
@@ -282,7 +289,7 @@
       data.names[i]=safePlanText(plan.name);data.prices[i]=plan.price_minor/100;data.descriptions[i]=safePlanText(plan.description);data.features[i]=plan.features.map(safePlanText);planHighlights[plan.category][i]=data.features[i][0]||'';}
     for(const category of new Set(plans.map(p=>p.category))){const data=packages[category];comparisonRows[category]=Array.from({length:Math.max(...data.features.map(v=>v.length))},(_,i)=>['الميزة '+(i+1),...data.features.map(features=>features[i]||'—')]);}
     renderPricing(selectedCategory);if(plans.length)installAnalyticsChoice();
-  }).catch(()=>{/* Existing displayed prices remain indicative, subject to a confirmed quote. */});
+  }).catch(catalogUnavailable);
   // Call only after the site's consent UI records analytics consent. No fingerprint,
   // email, query string, cookie or persistent visitor ID is sent.
   function installAnalyticsChoice(){
