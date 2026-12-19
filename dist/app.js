@@ -200,13 +200,14 @@
     const index = Number(trigger.dataset.planIndex);
     const data = packages[selectedCategory];
     if (!Number.isInteger(index) || index < 0 || index > 2) return;
-    const title = `${data.label} — ${data.names[index]}`;
-    const period = data.periods?.[index] || data.period;
+    const sourcePlan=data.sourcePlans?.[index];
+    const title = `${data.label} — ${sourcePlan?.name ?? data.names[index]}`;
+    const period = sourcePlan?.period || data.periods?.[index] || data.period;
     const message = `مرحبًا GROWZA، أود طلب ${title}.\nالسعر الاسترشادي: ${money(data.prices[index])} ر.س (${period}).\nأرجو تأكيد نطاق العمل والضريبة والسعر النهائي، ثم إرسال رابطًا آمنًا للدفع.`;
     if (!orderDialog || typeof orderDialog.showModal !== 'function') { window.open(whatsappUrl(message), '_blank', 'noopener,noreferrer'); return; }
     document.getElementById('order-title').textContent = title;
     document.getElementById('order-price').textContent = `${money(data.prices[index])} ر.س · ${period}`;
-    document.getElementById('order-features').replaceChildren(...data.features[index].map(feature => { const item = document.createElement('li'); item.textContent = feature; return item; }));
+    document.getElementById('order-features').replaceChildren(...(sourcePlan?.features ?? data.features[index]).map(feature => { const item = document.createElement('li'); item.textContent = feature; return item; }));
     document.getElementById('order-terms').textContent = `${data.terms[index]} ${data.note} الأسعار استرشادية؛ تُؤكّد الضريبة والقيمة النهائية في عرض السعر.`;
     document.getElementById('order-site').onclick = () => {
       if (submitting) return;
@@ -264,9 +265,21 @@
   // before entering existing template-based cards and comparison/dialog views.
   const safePlanText=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   void fetch('/api/v1/site/catalog',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(9000)}).then(async response=>{if(!response.ok)return;const result=await response.json();if(!Array.isArray(result.data?.plans))return;
+    const copy=result.data.content||{};
+    const targets={intro:'.hero-copy .intro',services:'#services .section-intro',work:'#work .section-intro',pricing:'#plans .section-intro',about:'#about-title + p',aboutMore:'#about-title + p + p'};
+    for(const key of ['social','ads','brand','web','consult'])targets[key]='[data-service-category="'+key+'"] p';
+    const setCopy=(element,key)=>{if(element&&typeof copy[key]==='string'&&copy[key].trim())element.textContent=copy[key];};
+    for(const [key,selector] of Object.entries(targets))setCopy(document.querySelector(selector),key);
+    document.querySelectorAll('.faq-answer p').forEach((item,i)=>setCopy(item,'faq'+(i+1)));
+    setCopy(document.querySelector('#hero-heading span'),'accent');
+    const first=document.querySelector('#hero-heading')?.firstChild;
+    if(first?.nodeType===3)setCopy(first,'headline');
     const plans=result.data.plans;if(plans.length>30)return;
     for(const plan of plans){if(!Object.hasOwn(packages,plan.category)||![0,1,2].includes(plan.slot)||!Number.isSafeInteger(plan.price_minor)||plan.price_minor<0||plan.price_minor>100000000||typeof plan.name!=='string'||typeof plan.description!=='string'||!Array.isArray(plan.features)||!plan.features.every(f=>typeof f==='string'))return;}
-    for(const plan of plans){const data=packages[plan.category],i=plan.slot;data.names[i]=safePlanText(plan.name);data.prices[i]=plan.price_minor/100;data.descriptions[i]=safePlanText(plan.description);data.features[i]=plan.features.map(safePlanText);planHighlights[plan.category][i]=data.features[i][0]||'';}
+    for(const plan of plans){const data=packages[plan.category],i=plan.slot;data.sourcePlans??={};data.sourcePlans[i]=plan;
+      if(typeof plan.period==='string'&&plan.period){data.periods??=[];data.periods[i]=safePlanText(plan.period);}
+      if(typeof plan.terms==='string'&&plan.terms)data.terms[i]=plan.terms;
+      data.names[i]=safePlanText(plan.name);data.prices[i]=plan.price_minor/100;data.descriptions[i]=safePlanText(plan.description);data.features[i]=plan.features.map(safePlanText);planHighlights[plan.category][i]=data.features[i][0]||'';}
     for(const category of new Set(plans.map(p=>p.category))){const data=packages[category];comparisonRows[category]=Array.from({length:Math.max(...data.features.map(v=>v.length))},(_,i)=>['الميزة '+(i+1),...data.features.map(features=>features[i]||'—')]);}
     renderPricing(selectedCategory);if(plans.length)installAnalyticsChoice();
   }).catch(()=>{/* Existing displayed prices remain indicative, subject to a confirmed quote. */});
