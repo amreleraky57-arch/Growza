@@ -3,68 +3,57 @@
   'use strict';
   const WHATSAPP = 'https://wa.me/966503605200';
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const money = value => new Intl.NumberFormat('en-US').format(value);
   const whatsappUrl = text => `${WHATSAPP}?text=${encodeURIComponent(text)}`;
   const packages = {
     social: {
-      label: 'إدارة التواصل الاجتماعي', names: ['البداية', 'النمو', 'الاحترافية'], prices: [1500, 2800, 4500], period: 'شهريًا',
+      label: 'إدارة التواصل الاجتماعي', names: ['البداية', 'النمو', 'الاحترافية'],
       descriptions: ['حضور متّسق من الخطوة الأولى.', 'مساحة أوسع للمحتوى والتفاعل.', 'حضور متكامل لطموح أكبر.'],
       features: [
         ['منصتان للتواصل الاجتماعي', '12 منشورًا شهريًا', 'كتابة المحتوى والتصميم الجرافيكي', 'تقويم محتوى وجدولة النشر', 'تقرير أداء شهري أساسي', 'حتى جولتي تعديل'],
         ['حتى 3 منصات', '16 منشورًا شهريًا', 'حتى 4 فيديوهات قصيرة من لقطات العميل', 'كتابة وتصميم وجدولة المحتوى', 'تقويم محتوى شهري', 'تقرير أداء واجتماع مراجعة شهري'],
         ['حتى 4 منصات', '20 منشورًا شهريًا', 'حتى 8 فيديوهات قصيرة من لقطات العميل', 'استراتيجية محتوى وتقويم شهريان', 'إدارة التفاعل خلال ساعات العمل المتفق عليها', 'تقرير أداء واجتماع مراجعة شهري']
       ],
-      terms: ['100٪ مقدمًا قبل بداية كل شهر. حتى جولتي تعديل.', 'الدفع شهريًا مقدمًا. المدة الأولية الموصى بها 3 أشهر.', 'الدفع شهريًا مقدمًا. المدة الأولية الموصى بها 3 أشهر.'],
-      note: 'التصوير الاحترافي والميداني، وأتعاب المؤثرين، وميزانيات الإعلانات، واشتراكات الجهات الخارجية غير مشمولة.',
-      payment: 'الخدمات الشهرية تُدفع مقدمًا بعد تأكيد نطاق العمل.'
+      note: 'التصوير الاحترافي والميداني، وأتعاب المؤثرين، وميزانيات الإعلانات، واشتراكات الجهات الخارجية غير مشمولة.'
     },
     ads: {
-      label: 'الإعلانات والأداء', names: ['البداية', 'النمو', 'الاحترافية'], prices: [1000, 2000, 3500], period: 'شهريًا',
+      label: 'الإعلانات والأداء', names: ['البداية', 'النمو', 'الاحترافية'],
       descriptions: ['انطلاقة مركّزة لحملاتك.', 'اختبارات أوسع وقرارات أوضح.', 'إدارة متعمقة عبر قنوات متعددة.'],
       features: [
         ['منصة إعلانية واحدة', 'حتى حملتين', 'المتابعة والتحسين', 'تقرير أداء شهري'],
         ['حتى منصتين إعلانيتين', 'حتى 4 حملات', 'اختبار الجمهور والمواد الإعلانية', 'تحسين الأداء', 'تقرير شهري وتوصيات'],
         ['حتى 3 منصات إعلانية', 'حتى 6 حملات', 'تحسين واختبار مستمران', 'مراجعة تتبع التحويلات حيثما توفر', 'تقرير شهري مفصّل']
       ],
-      terms: Array(3).fill('الدفع شهريًا مقدمًا.'),
-      note: 'الإنفاق الإعلاني غير مشمول، ويُفضّل أن يدفعه العميل مباشرةً إلى المنصة.',
-      payment: 'أتعاب الإدارة منفصلة عن ميزانية الإعلان. الدفع شهريًا مقدمًا.'
+      note: 'الإنفاق الإعلاني غير مشمول، ويُفضّل أن يدفعه العميل مباشرةً إلى المنصة.'
     },
     brand: {
-      label: 'الهوية البصرية', names: ['الشعار الأساسي', 'الهوية البصرية', 'الهوية الاحترافية'], prices: [900, 2500, 5500], period: 'للمشروع',
+      label: 'الهوية البصرية', names: ['الشعار الأساسي', 'الهوية البصرية', 'الهوية الاحترافية'],
       descriptions: ['علامة واضحة تبدأ بها.', 'لغة بصرية تجمع تفاصيلك.', 'هوية شاملة عبر نقاط التواصل.'],
       features: [
         ['الشعار الرئيسي', 'تنويعات لونية أساسية', 'ملفات PNG وSVG', 'حتى جولتي تعديل'],
         ['الشعار', 'ألوان العلامة والخطوط', 'إرشادات أساسية', 'التطبيقات الأساسية', 'حتى جولتي تعديل'],
         ['هوية بصرية شاملة', 'إرشادات موسّعة', 'التطبيقات والأصول المتفق عليها', 'صيغ الملفات النهائية المتفق عليها', 'حتى جولتي تعديل']
       ],
-      terms: Array(3).fill('50٪ مقدمًا، و50٪ قبل تسليم الملفات النهائية. حتى جولتي تعديل.'),
-      note: 'تُحدّد التطبيقات والأصول وصيغ الملفات المتفق عليها في عرض السعر.',
-      payment: '50٪ عند البداية، و50٪ قبل تسليم الملفات النهائية.'
+      note: 'تُحدّد التطبيقات والأصول وصيغ الملفات المتفق عليها في عرض السعر.'
     },
     web: {
-      label: 'تصميم وتطوير المواقع', names: ['صفحة هبوط', 'موقع الأعمال', 'موقع مخصص'], prices: [2500, 5500, 10000], period: 'للمشروع · ابتداءً من',
+      label: 'تصميم وتطوير المواقع', names: ['صفحة هبوط', 'موقع الأعمال', 'موقع مخصص'],
       descriptions: ['صفحة واحدة لهدف واضح.', 'واجهة متكاملة لنشاطك.', 'تجربة مبنية على متطلباتك.'],
       features: [
         ['صفحة هبوط متجاوبة واحدة', 'نموذج تواصل أو جمع بيانات العملاء', 'إعداد أساسي لمحركات البحث', 'تصميم ملائم للجوال', 'حتى جولتي تعديل', 'مدة تقديرية: 1–2 أسبوع بعد استلام المحتوى'],
         ['حتى 5 صفحات أساسية', 'تصميم متجاوب ونموذج تواصل', 'روابط منصات التواصل', 'تحسين تقني أساسي لمحركات البحث', 'اختبار قبل الإطلاق وحتى جولتي تعديل', 'مدة تقديرية: 2–4 أسابيع بعد استلام المحتوى'],
-        ['واجهات ووظائف مخصصة', 'صفحات وميزات يحددها النطاق', 'التكاملات والنماذج المتفق عليها', 'اختبار وتسليم موثّق', 'السعر النهائي والمدة بعد تحليل المتطلبات']
+        ['واجهات ووظائف مخصصة', 'صفحات وميزات يحددها النطاق', 'التكاملات والنماذج المتفق عليها', 'اختبار وتسليم موثّق', 'تحديد نطاق المشروع والمدة بعد تحليل المتطلبات']
       ],
-      terms: Array(3).fill('40٪ عند التعاقد، و30٪ عند اعتماد التصميم، و30٪ بعد الاختبار وقبل التسليم أو الإطلاق.'),
-      note: 'النطاقات والاستضافة والإضافات وواجهات البرمجة المدفوعة غير مشمولة. تُؤكّد المدة بعد استلام المحتوى وتحديد النطاق.',
-      payment: 'دفعات المشروع: 40٪ عند التعاقد، 30٪ عند اعتماد التصميم، 30٪ قبل التسليم أو الإطلاق.'
+      note: 'النطاقات والاستضافة والإضافات وواجهات البرمجة المدفوعة غير مشمولة. تُؤكّد المدة بعد استلام المحتوى وتحديد النطاق.'
     },
     consult: {
-      label: 'الاستشارات والاستراتيجية', names: ['جلسة استشارية', 'خطة 90 يومًا', 'استراتيجية شاملة'], prices: [400, 2000, 4500], periods: ['للجلسة', 'للخطة', 'للمشروع'],
+      label: 'الاستشارات والاستراتيجية', names: ['جلسة استشارية', 'خطة 90 يومًا', 'استراتيجية شاملة'],
       descriptions: ['وضوح يساعدك على القرار.', 'خطوات عملية للمرحلة القادمة.', 'اتجاه متكامل لعلامتك وقنواتها.'],
       features: [
         ['جلسة واحدة لمدة 60 دقيقة', 'توصيات عملية', 'نقاط عمل للمتابعة'],
         ['مراجعة النشاط والتسويق', 'توصيات القنوات والأهداف', 'خطة عمل لـ90 يومًا', 'توصيات المحتوى والحملات', 'مؤشرات الأداء الرئيسية'],
         ['التموضع والاستراتيجية التسويقية', 'تحليل الجمهور والقنوات', 'استراتيجية المحتوى', 'توصيات الإعلانات', 'إطار القياس ومؤشرات الأداء الرئيسية']
       ],
-      terms: ['الدفع مقدمًا عند الحجز، بعد تأكيد الموعد.', '50٪ مقدمًا، و50٪ عند التسليم.', '50٪ مقدمًا، و50٪ عند التسليم.'],
-      note: 'الجلسة والخطة والاستراتيجية خدمات مستقلة محددة النطاق، وليست اشتراكات شهرية.',
-      payment: 'الجلسة تُدفع عند الحجز. الخطط والاستراتيجية: 50٪ مقدمًا و50٪ عند التسليم.'
+      note: 'الجلسة والخطة والاستراتيجية خدمات مستقلة محددة النطاق، وليست اشتراكات شهرية.'
     }
   };
 
@@ -81,34 +70,29 @@
       ['المنشورات الشهرية', '12 منشورًا', '16 منشورًا', '20 منشورًا'],
       ['الفيديوهات من لقطات العميل', 'غير مذكورة في الباقة', 'حتى 4 فيديوهات قصيرة', 'حتى 8 فيديوهات قصيرة'],
       ['التقرير والمراجعة', 'تقرير شهري أساسي', 'تقرير واجتماع شهري', 'تقرير واجتماع شهري'],
-      ['الدفع', '100٪ مقدمًا كل شهر', 'شهريًا مقدمًا؛ 3 أشهر مدة موصى بها', 'شهريًا مقدمًا؛ 3 أشهر مدة موصى بها']
     ],
     ads: [
       ['المنصات الإعلانية', 'منصة واحدة', 'حتى منصتين', 'حتى 3 منصات'],
       ['عدد الحملات', 'حتى حملتين', 'حتى 4 حملات', 'حتى 6 حملات'],
       ['الاختبار والتحسين', 'متابعة وتحسين', 'اختبار الجمهور والمواد الإعلانية', 'تحسين واختبار مستمران ومراجعة التتبع حيثما توفر'],
       ['التقارير', 'تقرير شهري', 'تقرير شهري وتوصيات', 'تقرير شهري مفصّل'],
-      ['الدفع', 'شهريًا مقدمًا', 'شهريًا مقدمًا', 'شهريًا مقدمًا']
     ],
     brand: [
       ['نطاق الهوية', 'الشعار الرئيسي وتنويعات لونية أساسية', 'الشعار والألوان والخطوط والتطبيقات الأساسية', 'هوية شاملة وتطبيقات وأصول متفق عليها'],
       ['الإرشادات', 'غير مذكورة في الباقة', 'إرشادات أساسية', 'إرشادات موسّعة'],
       ['الملفات النهائية', 'PNG وSVG', 'تُحدّد في عرض السعر', 'صيغ متفق عليها في عرض السعر'],
       ['التعديلات', 'حتى جولتين', 'حتى جولتين', 'حتى جولتين'],
-      ['الدفع', '50٪ مقدمًا و50٪ قبل التسليم', '50٪ مقدمًا و50٪ قبل التسليم', '50٪ مقدمًا و50٪ قبل التسليم']
     ],
     web: [
       ['الصفحات', 'صفحة هبوط واحدة', 'حتى 5 صفحات أساسية', 'يحددها نطاق المشروع'],
       ['النماذج والتكاملات', 'نموذج تواصل أو جمع بيانات', 'نموذج تواصل وروابط اجتماعية', 'التكاملات والنماذج المتفق عليها'],
       ['المدة بعد استلام المحتوى', '1–2 أسبوع تقديريًا', '2–4 أسابيع تقديريًا', 'بعد تحليل المتطلبات'],
       ['التعديلات', 'حتى جولتين', 'حتى جولتين', 'يحددها عرض السعر'],
-      ['الدفعات', '40٪ عند التعاقد / 30٪ عند اعتماد التصميم / 30٪ قبل التسليم', '40٪ عند التعاقد / 30٪ عند اعتماد التصميم / 30٪ قبل التسليم', '40٪ عند التعاقد / 30٪ عند اعتماد التصميم / 30٪ قبل التسليم']
     ],
     consult: [
       ['نوع الخدمة', 'جلسة واحدة لمدة 60 دقيقة', 'خطة عمل لـ90 يومًا', 'استراتيجية تسويقية شاملة'],
       ['نطاق العمل', 'توصيات عملية ونقاط عمل للمتابعة', 'مراجعة النشاط والقنوات والأهداف والمحتوى والحملات', 'التموضع والجمهور والقنوات والمحتوى والإعلانات'],
       ['المخرجات', 'نقاط عمل للمتابعة', 'خطة عمل ومؤشرات أداء رئيسية', 'استراتيجية وإطار قياس ومؤشرات أداء رئيسية'],
-      ['الدفع', 'مقدمًا عند الحجز', '50٪ مقدمًا و50٪ عند التسليم', '50٪ مقدمًا و50٪ عند التسليم']
     ]
   };
 
@@ -120,8 +104,7 @@
   function renderComparison(category) {
     if (!comparison) return;
     const data = packages[category];
-    const prices = data.prices.map((price, index) => `${money(price)} ر.س · ${data.periods?.[index] || data.period}`);
-    const rows = [['السعر وطريقة احتسابه', ...prices], ...comparisonRows[category]];
+    const rows = comparisonRows[category];
     comparison.innerHTML = `<div class="comparison-scroll" role="region" tabindex="0" aria-label="مقارنة باقات ${data.label}، يمكن التمرير أفقيًا"><table class="comparison-table"><caption>مقارنة باقات ${data.label}</caption><thead><tr><th scope="col">التفاصيل</th>${data.names.map(name => `<th scope="col">${name}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr><th scope="row">${row[0]}</th>${row.slice(1).map(value => `<td>${value}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
   compareToggle?.addEventListener('click', () => {
@@ -140,13 +123,11 @@
       <article class="plan ${index === 1 ? 'featured' : ''}">
         <div class="plan-top"><span class="plan-index">0${index + 1}</span>${index === 1 ? '<span class="plan-tag">للخطوة التالية</span>' : ''}</div>
         <h3>${name}</h3><p class="plan-description">${data.descriptions[index]}</p>
-        <div class="price"><span dir="ltr">${money(data.prices[index])}</span><span class="price-unit"><small>ر.س</small><span>${data.periods?.[index] || data.period}</span></span></div>
         <p class="plan-key">${planHighlights[category][index]}</p>
         <ul class="plan-features">${data.features[index].map(feature => `<li>${feature}</li>`).join('')}</ul>
         <button type="button" class="button plan-button ${index === 1 ? '' : 'button-outline'}" data-plan-index="${index}" aria-label="تفاصيل وطلب باقة ${name} — ${data.label}" aria-haspopup="dialog" aria-controls="order-dialog"><span>تفاصيل وطلب الباقة</span><span aria-hidden="true">↗</span></button>
       </article>`).join('');
     document.getElementById('plan-note')?.replaceChildren(document.createTextNode(data.note));
-    document.getElementById('plan-terms')?.replaceChildren(document.createTextNode(data.payment));
     renderComparison(category);
     tabs.forEach(tab => { const active = tab.dataset.category === category; tab.classList.toggle('active', active); tab.setAttribute('aria-pressed', String(active)); });
     if (!reducedMotion.matches && typeof pricing.animate === 'function') pricing.animate([{ opacity: 0.25, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 340, easing: 'cubic-bezier(.22,1,.36,1)' });
@@ -202,18 +183,16 @@
     if (!Number.isInteger(index) || index < 0 || index > 2) return;
     const sourcePlan=data.sourcePlans?.[index];
     const title = `${data.label} — ${sourcePlan?.name ?? data.names[index]}`;
-    const period = sourcePlan?.period || data.periods?.[index] || data.period;
-    const message = `مرحبًا GROWZA، أود طلب ${title}.\nالسعر الاسترشادي: ${money(data.prices[index])} ر.س (${period}).\nأرجو تأكيد نطاق العمل والضريبة والسعر النهائي، ثم إرسال رابطًا آمنًا للدفع.`;
+    const message = `مرحبًا GROWZA، أود الاستفسار عن ${title}.\nأرجو التواصل معي لتحديد نطاق العمل وتفاصيل المشروع.`;
     if (!orderDialog || typeof orderDialog.showModal !== 'function') { window.open(whatsappUrl(message), '_blank', 'noopener,noreferrer'); return; }
     document.getElementById('order-title').textContent = title;
-    document.getElementById('order-price').textContent = `${money(data.prices[index])} ر.س · ${period}`;
     document.getElementById('order-features').replaceChildren(...(sourcePlan?.features ?? data.features[index]).map(feature => { const item = document.createElement('li'); item.textContent = feature; return item; }));
-    document.getElementById('order-terms').textContent = `${data.terms[index]} ${data.note} الأسعار استرشادية؛ تُؤكّد الضريبة والقيمة النهائية في عرض السعر.`;
+    document.getElementById('order-terms').textContent = data.note;
     document.getElementById('order-site').onclick = () => {
       if (submitting) return;
       const service = form.elements.namedItem('service');
       const brief = form.elements.namedItem('message');
-      const prefix = 'طلب باقة ' + title + ' (' + document.getElementById('order-price').textContent + ')';
+      const prefix = 'طلب باقة ' + title;
       const notes = previousPrefix && brief.value.startsWith(previousPrefix)
         ? brief.value.slice(previousPrefix.length).trimStart() : brief.value;
       const next = prefix + '\n' + notes;
@@ -268,7 +247,7 @@
     const note=document.createElement('p');
     note.setAttribute('role','status');
     note.className='section-intro';
-    note.textContent='تعذّر تحديث الباقات الآن. الأسعار المعروضة استرشادية، تواصل معنا لتأكيد السعر قبل الدفع.';
+    note.textContent='تعذّر تحديث الباقات الآن. تواصل معنا لمعرفة تفاصيل الخدمات.';
     document.querySelector('#plans .tabs')?.before(note);
   }
   void fetch('/api/v1/site/catalog',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(9000)}).then(async response=>{if(!response.ok)return catalogUnavailable();const result=await response.json();if(!Array.isArray(result.data?.plans))return catalogUnavailable();
@@ -282,11 +261,9 @@
     const first=document.querySelector('#hero-heading')?.firstChild;
     if(first?.nodeType===3)setCopy(first,'headline');
     const plans=result.data.plans;if(plans.length>30)return;
-    for(const plan of plans){if(!Object.hasOwn(packages,plan.category)||![0,1,2].includes(plan.slot)||!Number.isSafeInteger(plan.price_minor)||plan.price_minor<0||plan.price_minor>100000000||typeof plan.name!=='string'||typeof plan.description!=='string'||!Array.isArray(plan.features)||!plan.features.every(f=>typeof f==='string'))return;}
+    for(const plan of plans){if(!Object.hasOwn(packages,plan.category)||![0,1,2].includes(plan.slot)||typeof plan.name!=='string'||typeof plan.description!=='string'||!Array.isArray(plan.features)||!plan.features.every(f=>typeof f==='string'))return;}
     for(const plan of plans){const data=packages[plan.category],i=plan.slot;data.sourcePlans??={};data.sourcePlans[i]=plan;
-      if(typeof plan.period==='string'&&plan.period){data.periods??=[];data.periods[i]=safePlanText(plan.period);}
-      if(typeof plan.terms==='string'&&plan.terms)data.terms[i]=plan.terms;
-      data.names[i]=safePlanText(plan.name);data.prices[i]=plan.price_minor/100;data.descriptions[i]=safePlanText(plan.description);data.features[i]=plan.features.map(safePlanText);planHighlights[plan.category][i]=data.features[i][0]||'';}
+      data.names[i]=safePlanText(plan.name);data.descriptions[i]=safePlanText(plan.description);data.features[i]=plan.features.map(safePlanText);planHighlights[plan.category][i]=data.features[i][0]||'';}
     for(const category of new Set(plans.map(p=>p.category))){const data=packages[category];comparisonRows[category]=Array.from({length:Math.max(...data.features.map(v=>v.length))},(_,i)=>['الميزة '+(i+1),...data.features.map(features=>features[i]||'—')]);}
     renderPricing(selectedCategory);if(plans.length)installAnalyticsChoice();
   }).catch(catalogUnavailable);

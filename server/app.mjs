@@ -15,6 +15,11 @@ const statuses = ['new', 'contacted', 'qualified', 'won', 'lost'];
 const services = ['إدارة التواصل الاجتماعي', 'الإعلانات والأداء', 'الهوية البصرية', 'تصميم وتطوير المواقع', 'الاستشارات', 'مشروع متكامل'];
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const mimeTypes = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+// Public service catalog deliberately excludes private package prices and payment terms.
+export function publicCatalog(catalog){
+  const {plans,...rest}=catalog;
+  return {...rest,plans:plans.map(({id,category,slot,name,description,features})=>({id,category,slot,name,description,features}))};
+}
 const staticFiles = new Set(['/index.html', '/style.css', '/app.js', '/admin.html', '/admin.js', '/admin.css','/payment-result.html','/payment-result.js']);
 const now = () => new Date().toISOString();
 const hash = value => createHash('sha256').update(value).digest();
@@ -235,7 +240,7 @@ export function createApp(options = {}) {
     const path = url.pathname;
     const method = req.method;
     if (path === `${API}/health` && method === 'GET') {if(options.db)await db.query('SELECT 1');return send(res,200,{data:{status:'ok',api_version:'v1'}});}
-    if(path===`${API}/site/catalog`&&method==='GET'){try{return send(res,200,{data:matjari.enabled?await matjari.catalog():{plans:[],mode:'static'}});}catch{return send(res,503,{error:{code:'catalog_unavailable',message:'تعذر تحديث الباقات؛ اطلب تأكيد السعر من الفريق.'}});}}
+    if(path===`${API}/site/catalog`&&method==='GET'){try{return send(res,200,{data:matjari.enabled?publicCatalog(await matjari.catalog()):{plans:[],mode:'static'}});}catch{return send(res,503,{error:{code:'catalog_unavailable',message:'تعذر تحديث الباقات؛ تواصل مع الفريق.'}});}}
     if(path===`${API}/site/view`&&method==='POST'){originCheck(req);await rateCheck('site-view:'+(options.clientIp?options.clientIp(req):req.socket.remoteAddress),60);const body=await bodyJson(req,bodyMax);objectPayload(body,['event_id','path','consent']);if(body.consent!==true||typeof body.event_id!=='string'||!uuidPattern.test(body.event_id)||typeof body.path!=='string'||!/^\/[a-zA-Z0-9/_-]{0,199}$/.test(body.path))invalid({consent:'تأكد من الموافقة والمسار.'});if(!matjari.enabled)return send(res,503,{error:{code:'analytics_unconfigured',message:'إحصائيات الموقع غير مربوطة.'}});try{return send(res,200,{data:await matjari.visit(body)});}catch{return send(res,503,{error:{code:'analytics_unavailable',message:'لم يتأكد تسجيل المشاهدة.'}});}}
     if(path===`${API}/paylink/webhook`&&method==='POST'){
       if(req.headers.origin)throw new ApiError(403,'server_to_server_only','هذا المسار لخادم Paylink.');
