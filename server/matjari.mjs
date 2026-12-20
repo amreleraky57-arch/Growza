@@ -1,3 +1,8 @@
+// Only public service details cross the storefront boundary.
+export function publicCatalog(catalog){
+ const {plans,...rest}=catalog;
+ return {...rest,plans:plans.map(({id,category,slot,name,description,features})=>({id,category,slot,name,description,features}))};
+}
 export function createMatjariBridge(env=process.env,{fetcher=fetch}={}){
  const enabled=env.MATJARI_ENABLED==='true';let origin;
  const key=env.GROWZA_MANAGED_KEY||env.MATJARI_INTEGRATION_KEY;

@@ -1,5 +1,5 @@
 import {ApiError,leadInput,bodyJson} from '../server/app.mjs';
-import {createMatjariBridge} from '../server/matjari.mjs';
+import {createMatjariBridge,publicCatalog} from '../server/matjari.mjs';
 
 // ERP mode acknowledges only a durable ERP receipt. It never uses /tmp or
 // process memory as customer storage and never exposes the integration key.
@@ -13,7 +13,7 @@ export function createErpGateway(env,{bridge:provided}={}){
   if(!bridge.enabled){send(res,503,{error:{code:'erp_unconfigured',message:'ربط استقبال الطلبات بمتجري غير مكتمل.'}});return true;}
   try{
    if(req.method==='GET'&&path==='/api/v1/health'){await bridge.catalog();send(res,200,{data:{status:'ok',storage:'matjari',api_version:'v1'}});return true;}
-   if(req.method==='GET'&&path==='/api/v1/site/catalog'){send(res,200,{data:await bridge.catalog()});return true;}
+   if(req.method==='GET'&&path==='/api/v1/site/catalog'){send(res,200,{data:publicCatalog(await bridge.catalog())});return true;}
    if(req.method!=='POST'||!['/api/v1/leads','/api/v1/site/view'].includes(path))throw new ApiError(405,'method_not_allowed','طريقة الطلب غير مدعومة.');
    if(req.headers.origin&&req.headers.origin!=='https://'+host)throw new ApiError(403,'origin_rejected','مصدر الطلب غير مسموح.');
    if(path==='/api/v1/site/view'){const body=await bodyJson(req,16384);if(body?.consent!==true)throw new ApiError(422,'consent_required','الموافقة مطلوبة.');send(res,200,{data:await bridge.visit(body)});return true;}

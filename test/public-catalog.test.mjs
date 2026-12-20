@@ -15,3 +15,11 @@ test('public cards, comparison and request flow do not render or require package
  assert.ok(!html.includes('id="order-price"'));
  assert.ok(!html.includes('جميع الأسعار بالريال السعودي'));
 });
+
+test('deployed ERP gateway removes prices from managed catalog responses',async()=>{
+ const {createErpGateway}=await import('../api/erp-gateway.mjs');
+ const gateway=createErpGateway({GROWZA_ALLOWED_HOSTS:'example.test'},{bridge:{enabled:true,catalog:async()=>({plans:[{id:'social-0',price_minor:10000,name:'Entry',features:['Content']}]})}});
+ let status,body;
+ assert.equal(await gateway({method:'GET',headers:{host:'example.test'},url:'/api/v1/site/catalog'},{writeHead:n=>{status=n},end:s=>{body=JSON.parse(s)}}),true);
+ assert.equal(status,200);assert.equal(body.data.plans[0].name,'Entry');assert.ok(!('price_minor' in body.data.plans[0]));
+});
