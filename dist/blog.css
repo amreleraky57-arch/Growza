@@ -16,3 +16,6 @@ small,.meta{color:#75602a;font-weight:bold}.meta{margin-top:32px}
 article{max-width:760px;margin:auto}article img{border-radius:18px;margin:32px 0}article section{font-size:20px;line-height:2}article h2{margin-top:1.8em}
 .summary{font-size:22px}.cta{display:inline-block;background:#062d24;color:white;padding:11px 22px;border-radius:28px;margin-top:36px}
 @media(max-width:500px){header{font-size:14px}.brand{font-size:18px}main{margin-top:26px}article section{font-size:18px}}
+article section img{height:auto;max-width:100%;width:auto;margin:24px auto}article section blockquote{margin:20px 0;border-inline-start:4px solid #bc913f;padding:12px 22px;background:#f3eddc}
+article section a{text-decoration:underline;color:#126448}article section pre{white-space:pre-wrap}
+article section font[size="7"]{font-size:clamp(30px,7vw,48px)}article section hr{border:0;border-top:1px solid #cad7d2}

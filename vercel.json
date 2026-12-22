@@ -15,6 +15,7 @@
     }
   },
   "rewrites": [
+    {"source":"/blog-cover/:slug","destination":"/api/blog?asset=cover&slug=:slug"},
     {
       "source": "/blog",
       "destination": "/api/blog"

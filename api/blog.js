@@ -1,3 +1,4 @@
+import '../server/rich.js';
 import {createMatjariBridge} from '../server/matjari.mjs';
 const base='https://www.growza.digital';
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -19,12 +20,13 @@ export function renderBlog(data,slug){
  const posts=data.posts||[],post=slug?posts.find(p=>p.slug===slug):null;
  if(!data.enabled||(slug&&!post))return null;
  const d=post?.details||{},title=d.seoTitle||(post?d.title+' | GROWZA':'مدونة جروزا | GROWZA');
- const description=d.description||d.summary||(post?post.body.slice(0,155):'مقالات جروزا في التسويق الرقمي والتجارة الإلكترونية وبناء العلامات التجارية.');
+ const rich=post&&globalThis.GrowzaDoc.decode(post.body);
+ const description=d.description||d.summary||(post?(rich?rich.plain:post.body).slice(0,155):'مقالات جروزا في التسويق الرقمي والتجارة الإلكترونية وبناء العلامات التجارية.');
  const url=base+(post?path(post):'/blog'),image=d.cover||base+'/assets/growza-mark.webp';
  const schema={'@context':'https://schema.org','@type':post?'BlogPosting':'Blog',url,description,image,headline:d.title||title,
   ...(post?{datePublished:post.published_at,dateModified:post.updated_at,author:{'@type':d.author?'Person':'Organization',name:d.author||'GROWZA'}}:{})};
  const html=post?
- '<article><a href="/blog">→ كل المقالات</a><div class="meta">'+esc(d.category||'جروزا')+' · '+date(post)+' · '+esc(d.author||'GROWZA')+'</div><h1>'+esc(d.title)+'</h1><p class="summary">'+esc(d.summary)+'</p>'+cover(d)+'<section>'+content(post.body)+'</section><a class="cta" href="/#contact">تحدّث مع فريقنا ←</a></article>':
+ '<article><a href="/blog">→ كل المقالات</a><div class="meta">'+esc(d.category||'جروزا')+' · '+date(post)+' · '+esc(d.author||'GROWZA')+'</div><h1>'+esc(d.title)+'</h1><p class="summary">'+esc(d.summary)+'</p>'+cover(d)+'<section>'+(rich?rich.html:content(post.body))+'</section><a class="cta" href="/#contact">تحدّث مع فريقنا ←</a></article>':
  '<div class="intro"><small>GROWZA / المدونة</small><h1>مدونة جروزا</h1><p>'+esc(description)+'</p></div><section class="cards">'+
  (posts.map(p=>{const item=p.details;return '<a class="card" href="'+path(p)+'">'+(cover(item)||'<div class="art" aria-hidden="true">✳</div>')+
  '<div class="copy"><small>'+esc(item.category||'جروزا')+' · '+date(p)+'</small><h2>'+esc(item.title)+'</h2><p>'+esc(item.summary)+'</p><b>اقرأ المقال ←</b></div></a>'}).join('')||'<p>نجهّز أول مقالاتنا. تابعنا قريبًا.</p>')+'</section>';
@@ -43,6 +45,13 @@ export default async function blog(req,res){
  try{
   const slug=map?'':url.searchParams.get('slug')||decodeURIComponent(url.pathname.match(/^\/blog\/([^/]+)$/)?.[1]||'');
   const data=await createMatjariBridge().blog(slug);
+  if(url.searchParams.get('asset')==='cover'){
+   const post=data.enabled&&slug&&data.posts.find(p=>p.slug===slug);
+   const src=post&&globalThis.GrowzaDoc.decode(post.body)?.cover;
+   if(!src){res.writeHead(404);res.end();return}
+   res.writeHead(200,{'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff'});
+   res.end(req.method==='HEAD'?undefined:Buffer.from(src.split(',')[1],'base64'));return;
+  }
   const result=map?sitemap(data):renderBlog(data,slug);
   if(!result)res.setHeader('X-Robots-Tag','noindex');
   res.writeHead(result?200:404,{'Content-Type':(map?'application/xml':'text/html')+'; charset=utf-8'});
