@@ -11,5 +11,5 @@ export function createMatjariBridge(env=process.env,{fetcher=fetch}={}){
     const reason=({401:'connection',403:'access',404:'route',429:'busy',500:'remote',503:'service'})[response.status]||'response';
     throw Object.assign(Error('Matjari request was not accepted.'),{reason});
   }return (await response.json()).data;}
- return {enabled,catalog:()=>call('site-catalog'),visit:body=>call('site-views',body),lead:row=>call('leads',{name:row.name,business_name:row.business,email:row.email,phone:row.phone,requested_service:row.service,message:row.message,source:'website',consent:Boolean(row.consent_at)},row.id)};
+ return {enabled,catalog:()=>call('site-catalog'),blog:slug=>call('site-blog?slug='+encodeURIComponent(slug||'')),visit:body=>call('site-views',body),lead:row=>call('leads',{name:row.name,business_name:row.business,email:row.email,phone:row.phone,requested_service:row.service,message:row.message,source:'website',consent:Boolean(row.consent_at)},row.id)};
 }
