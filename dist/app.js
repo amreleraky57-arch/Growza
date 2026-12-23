@@ -193,16 +193,12 @@
       const service = form.elements.namedItem('service');
       const brief = form.elements.namedItem('message');
       const prefix = 'طلب باقة ' + title;
-      const notes = previousPrefix && brief.value.startsWith(previousPrefix)
-        ? brief.value.slice(previousPrefix.length).trimStart() : brief.value;
-      const next = prefix + '\n' + notes;
-      if (next.length > brief.maxLength) {
+      if ((prefix+'\n'+brief.value.trim()).length > 2000) {
         document.getElementById('order-terms').textContent = 'اختصر نبذة المشروع قليلًا لإضافة الباقة دون حذف تفاصيلك.';
         return;
       }
       service.value = data.label.startsWith('الاستشارات') ? 'الاستشارات' : data.label;
-      brief.value = next;
-      previousPrefix = prefix;
+      selectPackage(prefix);
       brief.dispatchEvent(new Event('input', {bubbles:true}));
       service.dispatchEvent(new Event('input', {bubbles:true}));
       orderDialog.close();
@@ -313,7 +309,26 @@
   const fields = form ? [...form.querySelectorAll('input, textarea, select')] : [];
   let submitting = false;
   let saved = false;
-  let previousPrefix = '';
+  let packagePrefix = '';
+  const selectedPackage = document.getElementById('selected-package');
+  const messageField = form?.elements.namedItem('message');
+  function selectPackage(prefix) {
+    packagePrefix = prefix;
+    selectedPackage.hidden = !prefix;
+    selectedPackage.querySelector('strong').textContent = prefix;
+    messageField.required = !prefix;
+    messageField.minLength = prefix ? 0 : 5;
+    messageField.maxLength = prefix ? 1999 - prefix.length : 2000;
+    document.getElementById('message-required').textContent = prefix ? '(اختياري)' : '*';
+    messageField.setCustomValidity('');
+  }
+  form?.elements.namedItem('service')?.addEventListener('change',()=>selectPackage(''));
+  selectedPackage?.querySelector('button').addEventListener('click',()=>{
+    if(submitting)return;
+    selectPackage('');
+    clearFieldState(messageField);
+    messageField.focus();
+  });
   let requestId = null;
   function setFormStatus(kind, text, reference) {
     if (!status) return;
@@ -354,7 +369,7 @@
     field.addEventListener('input', () => clearFieldState(field));
     field.addEventListener('change', () => clearFieldState(field));
   });
-  form?.addEventListener('reset', () => fields.forEach(clearFieldState));
+  form?.addEventListener('reset', () => {selectPackage('');fields.forEach(clearFieldState)});
   form?.addEventListener('submit', async event => {
     event.preventDefault();
     if (submitting || saved) return;
@@ -364,10 +379,11 @@
     const business = String(data.get('business') || '').trim();
     const phone = String(data.get('phone') || '').trim();
     const service = String(data.get('service') || '').trim();
-    const message = String(data.get('message') || '').trim();
+    const message = [packagePrefix,String(data.get('message') || '').trim()].filter(Boolean).join('\n');
     const phoneField = form.elements.namedItem('phone');
     for (const [key, minimum, label] of [['name', 2, 'الاسم'], ['email', 3, 'البريد الإلكتروني'], ['service', 1, 'الخدمة'], ['message', 5, 'نبذة المشروع']]) {
       const field = form.elements.namedItem(key);
+      if (key==='message' && packagePrefix) continue;
       if (field && String(data.get(key) || '').trim().length < minimum) {
         field.setCustomValidity(`يرجى استكمال ${label}${minimum > 1 ? ` (${minimum} أحرف على الأقل)` : ''}.`); field.reportValidity(); return;
       }

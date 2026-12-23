@@ -583,3 +583,8 @@ dialog[open] { animation-duration:var(--motion-standard); }
 .contact-grid .contact-copy{width:100%}
 }
 .vista svg{stroke:none} .vista svg path[filter]{fill:#fff} @media(max-width:370px){.hero .hero-actions{gap:9px}.hero-actions .button{padding-inline:12px}.hero .quiet-link{font-size:14px}}
+
+#selected-package:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 14px;border-radius:14px;background:#ebf1ea;color:#103d35;grid-column:1/-1}
+#selected-package button{font:inherit;min-height:44px;background:none;color:inherit;cursor:pointer;border:0;text-decoration:underline;text-underline-offset:4px}
+#message-required{color:inherit}
+@media(max-width:640px){#request :is(input,textarea,select){font-size:16px;scroll-margin-top:105px}}
