@@ -29,6 +29,26 @@
       "destination": "/api/blog?feed=xml"
     },
     {
+      "source": "/robots.txt",
+      "destination": "/api/seo-files?path=/robots.txt"
+    },
+    {
+      "source": "/llms.txt",
+      "destination": "/api/seo-files?path=/llms.txt"
+    },
+    {
+      "source": "/llms-full.txt",
+      "destination": "/api/seo-files?path=/llms-full.txt"
+    },
+    {
+      "source": "/ads.txt",
+      "destination": "/api/seo-files?path=/ads.txt"
+    },
+    {
+      "source": "/.well-known/security.txt",
+      "destination": "/api/seo-files?path=/.well-known/security.txt"
+    },
+    {
       "source": "/",
       "destination": "/api/home"
     },
